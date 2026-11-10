@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+import math
 from typing import Tuple
 
 import numpy as np
@@ -23,8 +24,8 @@ class EMA(nn.Module):
 
     def forward(self, x):
         _, t, _ = x.shape
-        powers = torch.flip(torch.arange(t, dtype=torch.double), dims=(0,))
-        weights = torch.pow((1 - self.alpha), powers).to("cuda")
+        powers = torch.flip(torch.arange(t, dtype=torch.double, device=x.device), dims=(0,))
+        weights = torch.pow((1 - self.alpha), powers)
         divisor = weights.clone()
         weights[1:] = weights[1:] * self.alpha
         weights = weights.reshape(1, t, 1)
@@ -49,6 +50,44 @@ class DECOMP(nn.Module):
         return res, moving_average
 
 
+class ArctanLoss(nn.Module):
+    def __init__(self, horizon):
+        super().__init__()
+        i = torch.arange(1, horizon + 1, dtype=torch.float32)
+        self.register_buffer("ratio", (-torch.atan(i) + math.pi / 4 + 1).view(1, -1, 1))
+
+    def forward(self, pred, target):
+        r = self.ratio.to(device=pred.device, dtype=pred.dtype)
+        return (r * (pred - target).abs()).mean()
+
+
+class ArctanDBLoss(nn.Module):
+    def __init__(self, alpha, beta, horizon):
+        super().__init__()
+        self.decomp = DECOMP(alpha)
+        self.beta = beta
+        
+        # Safe time-decay ratio that smoothly goes from 1.0 down to ~0.5
+        i = torch.arange(1, horizon + 1, dtype=torch.float32)
+        ratio_values = 1.0 - (torch.atan(i) / (math.pi / 2)) * 0.5
+        self.register_buffer("ratio", ratio_values.view(1, -1, 1))
+
+    def forward(self, pred, target):
+        r = self.ratio.to(device=pred.device, dtype=pred.dtype)
+        
+        # Algorithmic Horizon Decomposition
+        pred_season, pred_trend = self.decomp(pred)
+        target_season, target_trend = self.decomp(target)
+
+        # Apply xPatch's beloved Arctan penalty to BOTH streams independently
+        # This keeps the robust outlier protection active across the whole signal
+        season_loss = torch.atan(r * (pred_season - target_season) ** 2).mean()
+        trend_loss = torch.atan(r * (pred_trend - target_trend) ** 2).mean()
+        
+        # Simple, stable linear blending without the dangerous detach scaling
+        return self.beta * season_loss + (1 - self.beta) * trend_loss
+
+
 class DBLoss(nn.Module):
     """自定义分解损失函数（趋势+季节双损失）"""
 
@@ -68,6 +107,77 @@ class DBLoss(nn.Module):
         trend_loss = trend_loss * (season_loss / (trend_loss + 1e-8)).detach()
         return self.beta * season_loss + (1 - self.beta) * trend_loss
 
+
+class DBLoss_NoDetach(nn.Module):
+    """Ablation 1: DBLoss without dynamic detach scaling on trend"""
+
+    def __init__(self, alpha, beta):
+        super().__init__()
+        self.decomp = DECOMP(alpha)
+        self.beta = beta
+        self.mse = nn.MSELoss(reduction="mean")
+        self.mae = nn.L1Loss(reduction="mean")
+
+    def forward(self, pred, target):
+        pred_season, pred_trend = self.decomp(pred)
+        target_season, target_trend = self.decomp(target)
+        season_loss = self.mse(pred_season, target_season)
+        trend_loss = self.mae(pred_trend, target_trend)
+        return self.beta * season_loss + (1 - self.beta) * trend_loss
+
+
+class DBLoss_Decay(nn.Module):
+    """Ablation 2: DBLoss with Arctan horizon decay ratio r_i on both season (MSE) and trend (MAE)"""
+
+    def __init__(self, alpha, beta, horizon):
+        super().__init__()
+        self.decomp = DECOMP(alpha)
+        self.beta = beta
+        i = torch.arange(1, horizon + 1, dtype=torch.float32)
+        self.register_buffer("ratio", (-torch.atan(i) + math.pi / 4 + 1).view(1, -1, 1))
+
+    def forward(self, pred, target):
+        r = self.ratio.to(device=pred.device, dtype=pred.dtype)
+        pred_season, pred_trend = self.decomp(pred)
+        target_season, target_trend = self.decomp(target)
+        season_loss = (r * (pred_season - target_season) ** 2).mean()
+        trend_loss = (r * (pred_trend - target_trend).abs()).mean()
+        return self.beta * season_loss + (1 - self.beta) * trend_loss
+
+
+class DBLoss_L1_Decay(nn.Module):
+    """Ablation 3: DBLoss with L1 loss for both Season and Trend, plus Arctan horizon decay"""
+
+    def __init__(self, alpha, beta, horizon):
+        super().__init__()
+        self.decomp = DECOMP(alpha)
+        self.beta = beta
+        i = torch.arange(1, horizon + 1, dtype=torch.float32)
+        self.register_buffer("ratio", (-torch.atan(i) + math.pi / 4 + 1).view(1, -1, 1))
+
+    def forward(self, pred, target):
+        r = self.ratio.to(device=pred.device, dtype=pred.dtype)
+        pred_season, pred_trend = self.decomp(pred)
+        target_season, target_trend = self.decomp(target)
+        season_loss = (r * (pred_season - target_season).abs()).mean()
+        trend_loss = (r * (pred_trend - target_trend).abs()).mean()
+        return self.beta * season_loss + (1 - self.beta) * trend_loss
+
+
+class ArctanAuxDBLoss(nn.Module):
+    def __init__(self, alpha, beta, horizon):
+        super().__init__()
+        self.decomp = DECOMP(alpha)
+        self.beta = beta
+        i = torch.arange(1, horizon + 1, dtype=torch.float32)
+        self.register_buffer("ratio", (-torch.atan(i) + math.pi / 4 + 1).view(1, -1, 1))
+
+    def forward(self, pred, target):
+        r = self.ratio.to(device=pred.device, dtype=pred.dtype)
+        e_season, e_trend = self.decomp(pred - target)
+        season = (r * e_season.abs()).mean()
+        trend = (r * e_trend.abs()).mean()
+        return self.beta * season + (1 - self.beta) * trend
 
 def adjust_learning_rate(optimizer, epoch, args):
     # lr = args.learning_rate * (0.2 ** (epoch // 2))

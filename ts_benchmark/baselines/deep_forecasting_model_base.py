@@ -11,7 +11,16 @@ from sklearn.preprocessing import StandardScaler
 from torch import optim
 from torch.utils.data import DataLoader
 
-from ts_benchmark.baselines.utils import EarlyStopping, adjust_learning_rate
+from ts_benchmark.baselines.utils import (
+    ArctanDBLoss,
+    ArctanLoss,
+    ArctanAuxDBLoss,
+    DBLoss_NoDetach,
+    DBLoss_Decay,
+    DBLoss_L1_Decay,
+    EarlyStopping,
+    adjust_learning_rate,
+)
 from ts_benchmark.baselines.utils import (
     forecasting_data_provider,
     train_val_split,
@@ -36,7 +45,7 @@ DEFAULT_HYPER_PARAMS = {
     "adj_lr_in_epoch": True,
     "adj_lr_in_batch": False,
     "parallel_strategy": None,
-    "alpha": 0.2,
+    "alpha": 0.08,
     "beta": 0.5
 }
 
@@ -135,10 +144,24 @@ class DeepForecastingModelBase(ModelBase):
             criterion = nn.L1Loss()
         elif self.config.loss == "DBLoss":
             criterion = DBLoss(self.config.alpha, self.config.beta)
+            print(self.config.alpha, self.config.beta)
+        elif self.config.loss == "DBLoss_NoDetach":
+            criterion = DBLoss_NoDetach(self.config.alpha, self.config.beta)
+        elif self.config.loss == "DBLoss_Decay":
+            criterion = DBLoss_Decay(self.config.alpha, self.config.beta, self.config.horizon)
+        elif self.config.loss == "DBLoss_L1_Decay":
+            criterion = DBLoss_L1_Decay(self.config.alpha, self.config.beta, self.config.horizon)
+        elif self.config.loss == "Arctan":
+            criterion = ArctanLoss(self.config.horizon)
+        elif self.config.loss == "ArctanDBLoss":
+            criterion = ArctanDBLoss(self.config.alpha, self.config.beta, self.config.horizon)
+        elif self.config.loss == "ArctanAuxDBLoss":
+            criterion = ArctanAuxDBLoss(self.config.alpha, self.config.beta, self.config.horizon)
         else:
             criterion = nn.HuberLoss(delta=0.5)
 
         optimizer = optim.Adam(self.model.parameters(), lr=self.config.lr)
+        print(criterion)
         return criterion, optimizer
 
     def _process(self, input, target, input_mark, target_mark):
@@ -441,6 +464,10 @@ class DeepForecastingModelBase(ModelBase):
             scaler = torch.cuda.amp.GradScaler()
 
         device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+        print(f"Training on {device}")
+        if device.type == "cuda":
+            print(torch.cuda.get_device_name(device))
 
         self.early_stopping = self._init_early_stopping()
         self.model.to(device)
