@@ -5,7 +5,6 @@
 #SBATCH --gpus=1
 #SBATCH --cpus-per-task=4
 
-# Usage: sbatch run_xpatch.sh <LOSS>
 #   LOSS is one of: DBLoss  Arctan  ArctanDBLoss
 
 if ($#argv < 1) then
@@ -30,7 +29,7 @@ foreach DATASET ($DATASETS)
         else if ($HORIZON == 192) then
             set HP_REST = '"d_ff": 512, "d_model": 128, "norm": true, "seq_len": 512, "alpha": 0.08, "beta": 0.5'
         else
-            set HP_REST = '"batch_size": 64, "d_ff": 512, "d_model": 128, "lr": 0.0001, "norm": true, "seq_len": 512, "alpha": 0.08, "beta": 0.5'
+            set HP_REST = '"batch_size": 64, "d_ff": 512, "d_model": 128, "lr": 0.0001, "norm": true, "seq_len": 512, "alpha": 0.08, "beta": 0.9'
         endif
 
         set HP = '{"loss": "'$LOSS'", "horizon": '$HORIZON', '"$HP_REST"'}'

@@ -61,7 +61,12 @@ class xPatch(DeepForecastingModelBase):
         return Model(self.config)
 
     def _process(self, input, target, input_mark, target_mark):
-        output, loss_importance = self.model(input)
+        res = self.model(input)
+        if isinstance(res, tuple) and len(res) == 3:
+            output = res[0]
+            loss_importance = 0
+        else:
+            output, loss_importance = res
         out_loss = {"output": output}
         if self.model.training:
             out_loss["additional_loss"] = loss_importance

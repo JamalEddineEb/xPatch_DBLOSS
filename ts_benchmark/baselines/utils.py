@@ -108,22 +108,6 @@ class DBLoss(nn.Module):
         return self.beta * season_loss + (1 - self.beta) * trend_loss
 
 
-class DBLoss_NoDetach(nn.Module):
-    """Ablation 1: DBLoss without dynamic detach scaling on trend"""
-
-    def __init__(self, alpha, beta):
-        super().__init__()
-        self.decomp = DECOMP(alpha)
-        self.beta = beta
-        self.mse = nn.MSELoss(reduction="mean")
-        self.mae = nn.L1Loss(reduction="mean")
-
-    def forward(self, pred, target):
-        pred_season, pred_trend = self.decomp(pred)
-        target_season, target_trend = self.decomp(target)
-        season_loss = self.mse(pred_season, target_season)
-        trend_loss = self.mae(pred_trend, target_trend)
-        return self.beta * season_loss + (1 - self.beta) * trend_loss
 
 
 class DBLoss_Decay(nn.Module):
@@ -178,6 +162,9 @@ class ArctanAuxDBLoss(nn.Module):
         season = (r * e_season.abs()).mean()
         trend = (r * e_trend.abs()).mean()
         return self.beta * season + (1 - self.beta) * trend
+
+
+
 
 def adjust_learning_rate(optimizer, epoch, args):
     # lr = args.learning_rate * (0.2 ** (epoch // 2))

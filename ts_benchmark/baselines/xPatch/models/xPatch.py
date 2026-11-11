@@ -44,15 +44,15 @@ class Model(nn.Module):
             x = self.revin_layer(x, 'norm')
 
         if self.ma_type == 'reg':   # If no decomposition, directly pass the input to the network
-            x = self.net(x, x)
+            x, s_out, t_out = self.net(x, x)
             # x = self.net_mlp(x) # For ablation study with MLP-only stream
             # x = self.net_cnn(x) # For ablation study with CNN-only stream
         else:
             seasonal_init, trend_init = self.decomp(x)
-            x = self.net(seasonal_init, trend_init)
+            x, s_out, t_out = self.net(seasonal_init, trend_init)
 
         # Denormalization
         if self.revin:
             x = self.revin_layer(x, 'denorm')
 
-        return x
+        return x, s_out, t_out

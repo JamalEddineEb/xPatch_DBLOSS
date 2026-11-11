@@ -12,11 +12,10 @@ from torch import optim
 from torch.utils.data import DataLoader
 
 from ts_benchmark.baselines.utils import (
+    DECOMP,
     ArctanDBLoss,
     ArctanLoss,
-    ArctanAuxDBLoss,
-    DBLoss_NoDetach,
-    DBLoss_Decay,
+    DBLoss,
     DBLoss_L1_Decay,
     EarlyStopping,
     adjust_learning_rate,
@@ -145,18 +144,12 @@ class DeepForecastingModelBase(ModelBase):
         elif self.config.loss == "DBLoss":
             criterion = DBLoss(self.config.alpha, self.config.beta)
             print(self.config.alpha, self.config.beta)
-        elif self.config.loss == "DBLoss_NoDetach":
-            criterion = DBLoss_NoDetach(self.config.alpha, self.config.beta)
-        elif self.config.loss == "DBLoss_Decay":
-            criterion = DBLoss_Decay(self.config.alpha, self.config.beta, self.config.horizon)
-        elif self.config.loss == "DBLoss_L1_Decay":
-            criterion = DBLoss_L1_Decay(self.config.alpha, self.config.beta, self.config.horizon)
-        elif self.config.loss == "Arctan":
-            criterion = ArctanLoss(self.config.horizon)
-        elif self.config.loss == "ArctanDBLoss":
+        elif self.config.loss in ["ArctanDBLoss", "DBLoss_Arctan"]:
             criterion = ArctanDBLoss(self.config.alpha, self.config.beta, self.config.horizon)
-        elif self.config.loss == "ArctanAuxDBLoss":
-            criterion = ArctanAuxDBLoss(self.config.alpha, self.config.beta, self.config.horizon)
+        elif self.config.loss in ["DBLoss_L1_Decay", "DecompArctan"]:
+            criterion = DBLoss_L1_Decay(self.config.alpha, self.config.beta, self.config.horizon)
+        elif self.config.loss in ["Arctan", "ArctanLoss"]:
+            criterion = ArctanLoss(self.config.horizon)
         else:
             criterion = nn.HuberLoss(delta=0.5)
 
@@ -343,18 +336,27 @@ class DeepForecastingModelBase(ModelBase):
 
     def validate(
         self, valid_data_loader: DataLoader, series_dim: int, criterion: torch.nn.Module
-    ) -> float:
+    ) -> dict:
         """
-        Validates the model performance on the provided validation dataset.
-        :param valid_data_loader: A PyTorch DataLoader for the validation dataset.
-        :param series_dim : The number of series data‘s dimensions.
-        :param criterion : The loss function to compute the loss between model predictions and ground truth.
-        :returns:The mean loss computed over the validation dataset.
+        Validates the model performance and computes detailed diagnostics (Global, Trend, Seasonality).
         """
         config = self.config
-        total_loss = []
         self.model.eval()
         device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+        decomp = DECOMP(alpha=getattr(config, "alpha", 0.08)).to(device)
+        i = torch.arange(1, config.horizon + 1, dtype=torch.float32, device=device)
+        r = (-torch.atan(i) + math.pi / 4 + 1).view(1, -1, 1)
+
+        crit_losses = []
+        global_mses = []
+        global_maes = []
+        global_arctans = []
+        trend_maes = []
+        trend_arctans = []
+        season_maes = []
+        season_arctans = []
+
         with torch.no_grad():
             for input, target, input_mark, target_mark in valid_data_loader:
                 input, target, input_mark, target_mark = (
@@ -372,13 +374,37 @@ class DeepForecastingModelBase(ModelBase):
                 target = target[:, -config.horizon :, :series_dim]
                 output = output[:, -config.horizon :, :series_dim]
                 output, target = self._post_process(output, target)
-                all_loss = criterion(output, target) + additional_loss
-                loss = all_loss.detach().cpu().numpy()
-                total_loss.append(loss)
 
-        total_loss = np.mean(total_loss)
+                all_loss = criterion(output, target) + additional_loss
+                crit_losses.append(all_loss.item())
+
+                diff = output - target
+                global_mses.append((diff ** 2).mean().item())
+                global_maes.append(diff.abs().mean().item())
+                global_arctans.append((r * diff.abs()).mean().item())
+
+                p_s, p_tr = decomp(output)
+                t_s, t_tr = decomp(target)
+
+                diff_s = p_s - t_s
+                diff_tr = p_tr - t_tr
+
+                season_maes.append(diff_s.abs().mean().item())
+                season_arctans.append((r * diff_s.abs()).mean().item())
+                trend_maes.append(diff_tr.abs().mean().item())
+                trend_arctans.append((r * diff_tr.abs()).mean().item())
+
         self.model.train()
-        return total_loss
+        return {
+            "val_loss": float(np.mean(crit_losses)),
+            "val_global_mse": float(np.mean(global_mses)),
+            "val_global_mae": float(np.mean(global_maes)),
+            "val_global_arctan": float(np.mean(global_arctans)),
+            "val_season_mae": float(np.mean(season_maes)),
+            "val_season_arctan": float(np.mean(season_arctans)),
+            "val_trend_mae": float(np.mean(trend_maes)),
+            "val_trend_arctan": float(np.mean(trend_arctans)),
+        }
 
     def forecast_fit(
         self,
@@ -477,8 +503,10 @@ class DeepForecastingModelBase(ModelBase):
 
         print(f"Total trainable parameters: {total_params}")
 
+        self.diagnostic_history = []
         for epoch in range(config.num_epochs):
             self.model.train()
+            train_losses = []
             # for input, target, input_mark, target_mark in train_data_loader:
             for i, (input, target, input_mark, target_mark) in enumerate(
                 self.train_data_loader
@@ -503,6 +531,7 @@ class DeepForecastingModelBase(ModelBase):
                 loss = criterion(output, target)
 
                 total_loss = loss + additional_loss
+                train_losses.append(total_loss.item())
 
                 if config.use_amp == 1:
                     scaler.scale(total_loss).backward()
@@ -515,9 +544,25 @@ class DeepForecastingModelBase(ModelBase):
                 if self.config.lradj == "TST":
                     self._adjust_lr(optimizer, epoch + 1, config)
 
+            avg_train_loss = float(np.mean(train_losses)) if train_losses else 0.0
+
             if train_ratio_in_tv != 1:
-                valid_loss = self.validate(valid_data_loader, series_dim, criterion)
-                improved = self.early_stopping(valid_loss, self.model)
+                diag = self.validate(valid_data_loader, series_dim, criterion)
+                diag["epoch"] = epoch + 1
+                diag["train_loss"] = avg_train_loss
+                self.diagnostic_history.append(diag)
+
+                print(
+                    f"[Epoch {epoch+1:02d}] TrainLoss: {avg_train_loss:.5f} | "
+                    f"Val Arctan: {diag['val_global_arctan']:.5f} | "
+                    f"Val MSE: {diag['val_global_mse']:.5f} | "
+                    f"Val MAE: {diag['val_global_mae']:.5f} | "
+                    f"Trend Arctan: {diag['val_trend_arctan']:.5f} | "
+                    f"Season Arctan: {diag['val_season_arctan']:.5f}"
+                )
+
+                # Consistent early stopping: ALWAYS monitor fixed val_global_arctan on final output
+                improved = self.early_stopping(diag["val_global_arctan"], self.model)
                 if improved:
                     self.check_point = self.save_checkpoint(self.model)
                 if self.early_stopping.early_stop:
@@ -525,6 +570,20 @@ class DeepForecastingModelBase(ModelBase):
 
             if self.config.lradj != "TST":
                 self._adjust_lr(optimizer, epoch + 1, config)
+
+        try:
+            import json, os
+            os.makedirs("diagnostics", exist_ok=True)
+            loss_name = getattr(config, "loss", "unknown")
+            beta_str = f"_b{config.beta}" if hasattr(config, "beta") and config.beta is not None else ""
+            dataset_name = getattr(config, "dataset", "")
+            data_prefix = f"{dataset_name}_" if dataset_name else ""
+            diag_path = f"diagnostics/{data_prefix}{loss_name}{beta_str}_h{config.horizon}.json"
+            with open(diag_path, "w") as f:
+                json.dump(self.diagnostic_history, f, indent=2)
+            print(f"[Diagnostics] Saved {len(self.diagnostic_history)} epoch records to {diag_path}")
+        except Exception as e:
+            print(f"[Diagnostics Warning] Failed to save diagnostics: {e}")
 
     def forecast(
         self,
