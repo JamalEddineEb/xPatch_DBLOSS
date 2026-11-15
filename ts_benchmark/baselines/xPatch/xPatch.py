@@ -67,6 +67,12 @@ class xPatch(DeepForecastingModelBase):
             else:
                 target_trend = full_trend[:, -h:, :]
                 loss_trend = (r * (t_pred - target_trend).abs()).mean()
-                beta = getattr(self.config, "beta", 0.5)
+                beta = getattr(self.config, "beta", "auto")
+                if beta == "auto" or beta is None:
+                    var_s = torch.var(target_season)
+                    var_t = torch.var(target_trend)
+                    beta = (var_t / (var_t + var_s + 1e-8)).item()
+                else:
+                    beta = float(beta)
                 out_loss["additional_loss"] = aux_w * (beta * loss_season + (1 - beta) * loss_trend)
         return out_loss

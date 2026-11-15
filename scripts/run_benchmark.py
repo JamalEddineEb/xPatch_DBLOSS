@@ -137,6 +137,7 @@ def init_worker(env: Dict) -> NoReturn:
     """
     sys.path.insert(0, THIRD_PARTY_PATH)
     torch.set_num_threads(1)
+    torch.backends.cudnn.enabled = False
 
 
 if __name__ == "__main__":
@@ -311,7 +312,14 @@ if __name__ == "__main__":
     )
 
     torch.set_num_threads(3)
-    with open(os.path.join(CONFIG_PATH, args.config_path), "r") as file:
+    if os.path.exists(args.config_path):
+        resolved_config_path = os.path.abspath(args.config_path)
+    elif os.path.exists(os.path.join(CONFIG_PATH, args.config_path)):
+        resolved_config_path = os.path.join(CONFIG_PATH, args.config_path)
+    else:
+        resolved_config_path = os.path.join(CONFIG_PATH, args.config_path)
+
+    with open(resolved_config_path, "r") as file:
         config_data = json.load(file)
 
     required_configs = [

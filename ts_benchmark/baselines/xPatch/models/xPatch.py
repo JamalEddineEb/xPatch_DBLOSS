@@ -56,3 +56,4 @@ class Model(nn.Module):
             x = self.revin_layer(x, 'denorm')
 
         return x, s_out, t_out
+        

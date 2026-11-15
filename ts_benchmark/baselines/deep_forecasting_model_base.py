@@ -16,15 +16,11 @@ from ts_benchmark.baselines.utils import (
     ArctanDBLoss,
     ArctanLoss,
     DBLoss,
-    DBLoss_L1_Decay,
     EarlyStopping,
     adjust_learning_rate,
-)
-from ts_benchmark.baselines.utils import (
     forecasting_data_provider,
     train_val_split,
     get_time_mark,
-    DBLoss
 )
 from ts_benchmark.models.model_base import ModelBase, BatchMaker
 from ts_benchmark.utils.data_processing import split_time
@@ -146,8 +142,6 @@ class DeepForecastingModelBase(ModelBase):
             print(self.config.alpha, self.config.beta)
         elif self.config.loss in ["ArctanDBLoss", "DBLoss_Arctan"]:
             criterion = ArctanDBLoss(self.config.alpha, self.config.beta, self.config.horizon)
-        elif self.config.loss in ["DBLoss_L1_Decay", "DecompArctan"]:
-            criterion = DBLoss_L1_Decay(self.config.alpha, self.config.beta, self.config.horizon)
         elif self.config.loss in ["Arctan", "ArctanLoss"]:
             criterion = ArctanLoss(self.config.horizon)
         else:
@@ -496,6 +490,7 @@ class DeepForecastingModelBase(ModelBase):
             print(torch.cuda.get_device_name(device))
 
         self.early_stopping = self._init_early_stopping()
+        torch.backends.cudnn.enabled = False
         self.model.to(device)
         total_params = sum(
             p.numel() for p in self.model.parameters() if p.requires_grad

@@ -62,29 +62,25 @@ class ArctanLoss(nn.Module):
 
 
 class ArctanDBLoss(nn.Module):
+    """
+    ArctanDBLoss: DBLoss with xPatch's horizon time-decay weighting.
+    Applies MSE to the seasonal component and MAE to the trend component,
+    both weighted by xPatch's horizon decay ratio: r_i = -atan(i) + pi/4 + 1.
+    """
+
     def __init__(self, alpha, beta, horizon):
         super().__init__()
         self.decomp = DECOMP(alpha)
         self.beta = beta
-        
-        # Safe time-decay ratio that smoothly goes from 1.0 down to ~0.5
         i = torch.arange(1, horizon + 1, dtype=torch.float32)
-        ratio_values = 1.0 - (torch.atan(i) / (math.pi / 2)) * 0.5
-        self.register_buffer("ratio", ratio_values.view(1, -1, 1))
+        self.register_buffer("ratio", (-torch.atan(i) + math.pi / 4 + 1).view(1, -1, 1))
 
     def forward(self, pred, target):
         r = self.ratio.to(device=pred.device, dtype=pred.dtype)
-        
-        # Algorithmic Horizon Decomposition
         pred_season, pred_trend = self.decomp(pred)
         target_season, target_trend = self.decomp(target)
-
-        # Apply xPatch's beloved Arctan penalty to BOTH streams independently
-        # This keeps the robust outlier protection active across the whole signal
-        season_loss = torch.atan(r * (pred_season - target_season) ** 2).mean()
-        trend_loss = torch.atan(r * (pred_trend - target_trend) ** 2).mean()
-        
-        # Simple, stable linear blending without the dangerous detach scaling
+        season_loss = (r * (pred_season - target_season) ** 2).mean()
+        trend_loss = (r * (pred_trend - target_trend).abs()).mean()
         return self.beta * season_loss + (1 - self.beta) * trend_loss
 
 
@@ -106,62 +102,6 @@ class DBLoss(nn.Module):
         trend_loss = self.mae(pred_trend, target_trend)
         trend_loss = trend_loss * (season_loss / (trend_loss + 1e-8)).detach()
         return self.beta * season_loss + (1 - self.beta) * trend_loss
-
-
-
-
-class DBLoss_Decay(nn.Module):
-    """Ablation 2: DBLoss with Arctan horizon decay ratio r_i on both season (MSE) and trend (MAE)"""
-
-    def __init__(self, alpha, beta, horizon):
-        super().__init__()
-        self.decomp = DECOMP(alpha)
-        self.beta = beta
-        i = torch.arange(1, horizon + 1, dtype=torch.float32)
-        self.register_buffer("ratio", (-torch.atan(i) + math.pi / 4 + 1).view(1, -1, 1))
-
-    def forward(self, pred, target):
-        r = self.ratio.to(device=pred.device, dtype=pred.dtype)
-        pred_season, pred_trend = self.decomp(pred)
-        target_season, target_trend = self.decomp(target)
-        season_loss = (r * (pred_season - target_season) ** 2).mean()
-        trend_loss = (r * (pred_trend - target_trend).abs()).mean()
-        return self.beta * season_loss + (1 - self.beta) * trend_loss
-
-
-class DBLoss_L1_Decay(nn.Module):
-    """Ablation 3: DBLoss with L1 loss for both Season and Trend, plus Arctan horizon decay"""
-
-    def __init__(self, alpha, beta, horizon):
-        super().__init__()
-        self.decomp = DECOMP(alpha)
-        self.beta = beta
-        i = torch.arange(1, horizon + 1, dtype=torch.float32)
-        self.register_buffer("ratio", (-torch.atan(i) + math.pi / 4 + 1).view(1, -1, 1))
-
-    def forward(self, pred, target):
-        r = self.ratio.to(device=pred.device, dtype=pred.dtype)
-        pred_season, pred_trend = self.decomp(pred)
-        target_season, target_trend = self.decomp(target)
-        season_loss = (r * (pred_season - target_season).abs()).mean()
-        trend_loss = (r * (pred_trend - target_trend).abs()).mean()
-        return self.beta * season_loss + (1 - self.beta) * trend_loss
-
-
-class ArctanAuxDBLoss(nn.Module):
-    def __init__(self, alpha, beta, horizon):
-        super().__init__()
-        self.decomp = DECOMP(alpha)
-        self.beta = beta
-        i = torch.arange(1, horizon + 1, dtype=torch.float32)
-        self.register_buffer("ratio", (-torch.atan(i) + math.pi / 4 + 1).view(1, -1, 1))
-
-    def forward(self, pred, target):
-        r = self.ratio.to(device=pred.device, dtype=pred.dtype)
-        e_season, e_trend = self.decomp(pred - target)
-        season = (r * e_season.abs()).mean()
-        trend = (r * e_trend.abs()).mean()
-        return self.beta * season + (1 - self.beta) * trend
 
 
 
