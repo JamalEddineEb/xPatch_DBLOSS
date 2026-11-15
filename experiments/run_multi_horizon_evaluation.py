@@ -22,18 +22,30 @@ PYTHON_EXEC = "/speed-scratch/j_elbeti/myconda/bin/python"
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SAVE_BASE = "result/multi_horizon"
 
-TUNED_COMBOS = {
+TUNED_CONFIGS = {
     "ETTh1": [
-        {"name": "Tuned_Combo_a0.20_b0.80", "loss": "ArctanDBLoss", "alpha": 0.20, "beta": 0.80},
-        {"name": "Tuned_Combo_a0.30_b0.80", "loss": "ArctanDBLoss", "alpha": 0.30, "beta": 0.80},
+        {"name": "Tuned_ArctanDB_a0.20_b0.80", "loss": "ArctanDBLoss", "alpha": 0.20, "beta": 0.80},
+        {"name": "Tuned_ArctanDB_a0.30_b0.80", "loss": "ArctanDBLoss", "alpha": 0.30, "beta": 0.80},
     ],
     "ETTh2": [
-        {"name": "Tuned_Combo_a0.40_b0.80", "loss": "ArctanDBLoss", "alpha": 0.40, "beta": 0.80},
-        {"name": "Tuned_Combo_a0.50_b0.80", "loss": "ArctanDBLoss", "alpha": 0.50, "beta": 0.80},
+        {"name": "Tuned_ArctanDB_a0.40_b0.80", "loss": "ArctanDBLoss", "alpha": 0.40, "beta": 0.80},
+        {"name": "Tuned_ArctanDB_a0.50_b0.80", "loss": "ArctanDBLoss", "alpha": 0.50, "beta": 0.80},
     ],
     "ETTm2": [
-        {"name": "Tuned_Combo_a0.08_b0.90", "loss": "ArctanDBLoss", "alpha": 0.08, "beta": 0.90},
-        {"name": "Tuned_Combo_a0.15_b0.90", "loss": "ArctanDBLoss", "alpha": 0.15, "beta": 0.90},
+        {"name": "Tuned_ArctanDB_a0.08_b0.90", "loss": "ArctanDBLoss", "alpha": 0.08, "beta": 0.90},
+        {"name": "Tuned_ArctanDB_a0.15_b0.90", "loss": "ArctanDBLoss", "alpha": 0.15, "beta": 0.90},
+    ],
+    "ETTm1": [
+        {"name": "Tuned_ArctanDB_a0.08_b0.80", "loss": "ArctanDBLoss", "alpha": 0.08, "beta": 0.80},
+        {"name": "Tuned_ArctanDB_a0.15_b0.80", "loss": "ArctanDBLoss", "alpha": 0.15, "beta": 0.80},
+    ],
+    "Weather": [
+        {"name": "Tuned_ArctanDB_a0.08_b0.80", "loss": "ArctanDBLoss", "alpha": 0.08, "beta": 0.80},
+        {"name": "Tuned_ArctanDB_a0.15_b0.80", "loss": "ArctanDBLoss", "alpha": 0.15, "beta": 0.80},
+    ],
+    "Traffic": [
+        {"name": "Tuned_ArctanDB_a0.08_b0.80", "loss": "ArctanDBLoss", "alpha": 0.08, "beta": 0.80},
+        {"name": "Tuned_ArctanDB_a0.15_b0.80", "loss": "ArctanDBLoss", "alpha": 0.15, "beta": 0.80},
     ],
 }
 
@@ -121,7 +133,7 @@ def run_benchmark_task(
         "--gpus", "0",
         "--num-workers", "1",
         "--timeout", "60000",
-        "--save-true-pred", "False",
+        "--save-true-pred", "True",
         "--save-path", save_rel,
     ]
 
@@ -148,7 +160,8 @@ def run_benchmark_task(
 
 def main():
     parser = argparse.ArgumentParser(description="Multi-Horizon Evaluation for xPatch")
-    parser.add_argument("--dataset", type=str, required=True, choices=["ETTh1", "ETTh2", "ETTm2"],
+    parser.add_argument("--dataset", type=str, required=True,
+                        choices=["ETTh1", "ETTh2", "ETTm1", "ETTm2", "Weather", "Traffic", "Solar", "Electricity"],
                         help="Dataset to benchmark")
     parser.add_argument("--horizons", nargs="+", type=int, default=[96, 192, 336, 720],
                         help="Horizons to evaluate (default: 96 192 336 720)")
@@ -165,7 +178,7 @@ def main():
     print("=" * 80, flush=True)
 
     results = []
-    total_configs = len(horizons) * (2 + len(TUNED_COMBOS.get(ds, [])))
+    total_configs = len(horizons) * (2 + len(TUNED_CONFIGS.get(ds, [])))
     config_idx = 0
 
     for h in horizons:
@@ -225,15 +238,15 @@ def main():
             "pct_delta_mae_vs_arctan": pct_d_mae,
         })
 
-        # 3. Tuned Combos
-        for combo in TUNED_COMBOS.get(ds, []):
+        # 3. Tuned Configurations
+        for cfg in TUNED_CONFIGS.get(ds, []):
             config_idx += 1
-            c_name = combo["name"]
-            c_loss = combo["loss"]
-            c_alpha = combo["alpha"]
-            c_beta = combo["beta"]
+            c_name = cfg["name"]
+            c_loss = cfg["loss"]
+            c_alpha = cfg["alpha"]
+            c_beta = cfg["beta"]
 
-            print(f"[{config_idx}/{total_configs}] Running Tuned Combo: {c_name}...", flush=True)
+            print(f"[{config_idx}/{total_configs}] Running Tuned Configuration: {c_name}...", flush=True)
             combo_mse, combo_mae = run_benchmark_task(
                 dataset=ds,
                 horizon=h,
@@ -248,7 +261,7 @@ def main():
             results.append({
                 "dataset": ds,
                 "horizon": h,
-                "setting": f"Tuned Combo (α={c_alpha:.2f}, β={c_beta:.2f})",
+                "setting": f"Tuned ArctanDB (α={c_alpha:.2f}, β={c_beta:.2f})",
                 "loss": c_loss,
                 "alpha": c_alpha,
                 "beta": c_beta,
