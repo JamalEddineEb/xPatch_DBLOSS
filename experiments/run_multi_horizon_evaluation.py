@@ -47,6 +47,18 @@ TUNED_CONFIGS = {
         {"name": "Tuned_ArctanDB_a0.08_b0.80", "loss": "ArctanDBLoss", "alpha": 0.08, "beta": 0.80},
         {"name": "Tuned_ArctanDB_a0.15_b0.80", "loss": "ArctanDBLoss", "alpha": 0.15, "beta": 0.80},
     ],
+    "Solar": [
+        {"name": "Tuned_ArctanDB_a0.08_b0.80", "loss": "ArctanDBLoss", "alpha": 0.08, "beta": 0.80},
+        {"name": "Tuned_ArctanDB_a0.15_b0.80", "loss": "ArctanDBLoss", "alpha": 0.15, "beta": 0.80},
+    ],
+    "ILI": [
+        {"name": "Tuned_ArctanDB_a0.20_b0.80", "loss": "ArctanDBLoss", "alpha": 0.20, "beta": 0.80},
+        {"name": "Tuned_ArctanDB_a0.30_b0.80", "loss": "ArctanDBLoss", "alpha": 0.30, "beta": 0.80},
+    ],
+    "Exchange": [
+        {"name": "Tuned_ArctanDB_a0.08_b0.80", "loss": "ArctanDBLoss", "alpha": 0.08, "beta": 0.80},
+        {"name": "Tuned_ArctanDB_a0.20_b0.80", "loss": "ArctanDBLoss", "alpha": 0.20, "beta": 0.80},
+    ],
 }
 
 
@@ -80,7 +92,27 @@ def run_benchmark_task(
     print(f"=================================================================", flush=True)
 
     # Per-horizon architecture hyperparameters
-    if horizon == 96:
+    if dataset == "ILI":
+        hp_dict = {
+            "dataset": dataset,
+            "loss": loss,
+            "horizon": horizon,
+            "batch_size": 64,
+            "lr": 0.001 if horizon == 24 else 0.0001,
+            "norm": True,
+            "seq_len": 104,
+        }
+    elif dataset == "Exchange":
+        hp_dict = {
+            "dataset": dataset,
+            "loss": loss,
+            "horizon": horizon,
+            "batch_size": 64,
+            "lr": 0.0001,
+            "norm": True,
+            "seq_len": 96,
+        }
+    elif horizon == 96:
         hp_dict = {
             "dataset": dataset,
             "loss": loss,
@@ -161,16 +193,21 @@ def run_benchmark_task(
 def main():
     parser = argparse.ArgumentParser(description="Multi-Horizon Evaluation for xPatch")
     parser.add_argument("--dataset", type=str, required=True,
-                        choices=["ETTh1", "ETTh2", "ETTm1", "ETTm2", "Weather", "Traffic", "Solar", "Electricity"],
+                        choices=["ETTh1", "ETTh2", "ETTm1", "ETTm2", "Weather", "Traffic", "Solar", "Electricity", "ILI", "Exchange"],
                         help="Dataset to benchmark")
-    parser.add_argument("--horizons", nargs="+", type=int, default=[96, 192, 336, 720],
-                        help="Horizons to evaluate (default: 96 192 336 720)")
+    parser.add_argument("--horizons", nargs="+", type=int, default=None,
+                        help="Horizons to evaluate (default: 24 36 48 60 for ILI, 96 192 336 720 for others)")
     parser.add_argument("--gpu", type=int, default=0,
                         help="GPU device index")
     args = parser.parse_args()
 
     ds = args.dataset
-    horizons = args.horizons
+    if args.horizons is not None:
+        horizons = args.horizons
+    elif ds == "ILI":
+        horizons = [24, 36, 48, 60]
+    else:
+        horizons = [96, 192, 336, 720]
     print("=" * 80, flush=True)
     print(f"=== Starting Multi-Horizon Benchmark: {ds} ===", flush=True)
     print(f"Horizons: {horizons}", flush=True)

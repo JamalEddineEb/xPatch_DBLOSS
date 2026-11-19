@@ -22,7 +22,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 OUT_DIR = PROJECT_ROOT / "figures" / "multi_horizon"
 RESULT_DIR = PROJECT_ROOT / "result" / "multi_horizon"
 
-DATASETS = ["ETTh1", "ETTh2", "ETTm2"]
+DATASETS = ["ETTh1", "ETTh2", "ETTm2", "Weather"]
 HORIZONS = [96, 192, 336, 720]
 
 
@@ -138,13 +138,14 @@ def plot_multi_horizon_comparison(df: pd.DataFrame):
         return
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    fig, axes = plt.subplots(1, 3, figsize=(17, 5.5), dpi=300)
+    fig, axes = plt.subplots(1, len(DATASETS), figsize=(5.5 * len(DATASETS), 5.5), dpi=300)
     fig.patch.set_facecolor("#ffffff")
 
     dataset_titles = {
         "ETTh1": "ETTh1 (Hourly)",
         "ETTh2": "ETTh2 (Hourly)",
         "ETTm2": "ETTm2 (15-min)",
+        "Weather": "Weather (10-min)",
     }
 
     colors = {
@@ -154,6 +155,15 @@ def plot_multi_horizon_comparison(df: pd.DataFrame):
 
     palette = ["#1565C0", "#00897B", "#7B1FA2", "#EF6C00"]
     markers_palette = ["o", "^", "D", "v"]
+
+    # Designated primary optimal configuration per dataset (single tuned curve)
+    BEST_TUNED_PER_DATASET = {
+        "ETTh1": "Tuned ArctanDB (α=0.30, β=0.80)",
+        "ETTh2": "Tuned ArctanDB (α=0.50, β=0.80)",
+        "ETTm2": "Tuned ArctanDB (α=0.08, β=0.90)",
+        "Weather": "Tuned ArctanDB (α=0.08, β=0.80)",
+        "Traffic": "Tuned ArctanDB (α=0.08, β=0.80)",
+    }
 
     for idx, ds in enumerate(DATASETS):
         ax = axes[idx]
@@ -171,25 +181,38 @@ def plot_multi_horizon_comparison(df: pd.DataFrame):
             ax.grid(True, linestyle=":", alpha=0.6)
             continue
 
-        settings = sorted(sub["setting"].unique(), key=lambda x: (
+        # Keep ONLY: Pure Arctan Baseline, Canonical ArctanDB, and ONE single Best Tuned curve
+        target_tuned = BEST_TUNED_PER_DATASET.get(ds, None)
+        selected_settings = [
+            s for s in sub["setting"].unique()
+            if "Baseline" in s or "Canonical" in s or s == target_tuned
+        ]
+        selected_settings = sorted(selected_settings, key=lambda x: (
             0 if "Baseline" in x else (1 if "Canonical" in x else 2), x
         ))
-        tuned_idx = 0
-        for s in settings:
-            s_sub = sub[sub["setting"] == s].sort_values("horizon")
-            if s in colors:
-                c = colors[s]
-                marker = "x" if "Baseline" in s else "s"
-                ls = "--" if "Baseline" in s else ":"
-                lw = 2.0 if "Baseline" in s else 1.6
-            else:
-                c = palette[tuned_idx % len(palette)]
-                marker = markers_palette[tuned_idx % len(markers_palette)]
-                tuned_idx += 1
-                ls = "-"
-                lw = 2.4
 
-            ax.plot(s_sub["horizon"].values, s_sub["mse"].values, label=s, color=c, linestyle=ls,
+        for s in selected_settings:
+            s_sub = sub[sub["setting"] == s].sort_values("horizon")
+            if "Baseline" in s:
+                c = "#D32F2F"
+                marker = "x"
+                ls = "--"
+                lw = 2.0
+                display_label = "Pure Arctan (Baseline)"
+            elif "Canonical" in s:
+                c = "#757575"
+                marker = "s"
+                ls = ":"
+                lw = 1.8
+                display_label = "Canonical ArctanDB (α=0.08, β=0.50)"
+            else:
+                c = "#1565C0"
+                marker = "o"
+                ls = "-"
+                lw = 2.5
+                display_label = f"Optimal ArctanDB ({s.replace('Tuned ArctanDB ', '')})"
+
+            ax.plot(s_sub["horizon"].values, s_sub["mse"].values, label=display_label, color=c, linestyle=ls,
                     marker=marker, linewidth=lw, markersize=7)
 
         ax.set_title(dataset_titles.get(ds, ds), fontsize=12, fontweight="bold", pad=12, color="#212121")
