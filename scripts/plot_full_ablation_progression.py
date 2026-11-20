@@ -174,6 +174,12 @@ def plot_ablation_progression():
         out_path = OUT_DIR / f"plot1_full_ablation_progression.{fmt}"
         plt.savefig(out_path, bbox_inches="tight", dpi=300)
         print(f"[Done] Saved: {out_path}")
+
+    artifact_dir = Path("/home/j/j_elbeti/.gemini/antigravity-cli/brain/ff49aa56-369d-4ca3-893f-837c5a15564f")
+    if artifact_dir.exists():
+        import shutil
+        shutil.copy(OUT_DIR / "plot1_full_ablation_progression.png", artifact_dir / "plot1_full_ablation_progression.png")
+        print(f"[Done] Copied to artifact directory: {artifact_dir / 'plot1_full_ablation_progression.png'}")
     plt.close()
 
 

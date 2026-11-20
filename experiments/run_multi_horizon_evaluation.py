@@ -165,7 +165,7 @@ def run_benchmark_task(
         "--gpus", "0",
         "--num-workers", "1",
         "--timeout", "60000",
-        "--save-true-pred", "True",
+        "--save-true-pred", "False" if dataset in ["Solar", "Traffic"] else "True",
         "--save-path", save_rel,
     ]
 

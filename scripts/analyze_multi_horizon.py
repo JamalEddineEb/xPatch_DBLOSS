@@ -22,7 +22,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 OUT_DIR = PROJECT_ROOT / "figures" / "multi_horizon"
 RESULT_DIR = PROJECT_ROOT / "result" / "multi_horizon"
 
-DATASETS = ["ETTh1", "ETTh2", "ETTm2", "Weather"]
+DATASETS = ["ETTh1", "ETTh2", "ETTm1", "ETTm2", "Weather", "Solar", "Exchange", "ILI"]
 HORIZONS = [96, 192, 336, 720]
 
 
@@ -138,14 +138,18 @@ def plot_multi_horizon_comparison(df: pd.DataFrame):
         return
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    fig, axes = plt.subplots(1, len(DATASETS), figsize=(5.5 * len(DATASETS), 5.5), dpi=300)
+    fig, axes = plt.subplots(2, 4, figsize=(21, 9.5), dpi=300)
     fig.patch.set_facecolor("#ffffff")
 
     dataset_titles = {
         "ETTh1": "ETTh1 (Hourly)",
         "ETTh2": "ETTh2 (Hourly)",
+        "ETTm1": "ETTm1 (15-min)",
         "ETTm2": "ETTm2 (15-min)",
         "Weather": "Weather (10-min)",
+        "Solar": "Solar Energy (10-min, 137 vars)",
+        "Exchange": "Exchange Rate (Daily)",
+        "ILI": "ILI Illness (Weekly)",
     }
 
     colors = {
@@ -160,13 +164,16 @@ def plot_multi_horizon_comparison(df: pd.DataFrame):
     BEST_TUNED_PER_DATASET = {
         "ETTh1": "Tuned ArctanDB (α=0.30, β=0.80)",
         "ETTh2": "Tuned ArctanDB (α=0.50, β=0.80)",
+        "ETTm1": "Tuned ArctanDB (α=0.08, β=0.80)",
         "ETTm2": "Tuned ArctanDB (α=0.08, β=0.90)",
         "Weather": "Tuned ArctanDB (α=0.08, β=0.80)",
-        "Traffic": "Tuned ArctanDB (α=0.08, β=0.80)",
+        "Solar": "Tuned ArctanDB (α=0.08, β=0.80)",
+        "Exchange": "Tuned ArctanDB (α=0.08, β=0.80)",
+        "ILI": "Tuned ArctanDB (α=0.20, β=0.80)",
     }
 
     for idx, ds in enumerate(DATASETS):
-        ax = axes[idx]
+        ax = axes[idx // 4, idx % 4]
         ax.set_facecolor("#FAFAFA")
         sub = df[df["dataset"] == ds].dropna(subset=["mse"]).copy()
 
@@ -175,9 +182,10 @@ def plot_multi_horizon_comparison(df: pd.DataFrame):
                     transform=ax.transAxes, color="#777777", fontsize=11, fontstyle="italic")
             ax.set_title(dataset_titles.get(ds, ds), fontsize=12, fontweight="bold", pad=12)
             ax.set_xlabel("Forecast Horizon H", fontsize=10.5, fontweight="semibold")
-            if idx == 0:
+            if idx % 4 == 0:
                 ax.set_ylabel("Normalized Test MSE (Lower is Better)", fontsize=11, fontweight="bold")
-            ax.set_xticks(HORIZONS)
+            ds_horizons = [24, 36, 48, 60] if ds == "ILI" else ([96, 192] if ds == "Solar" else HORIZONS)
+            ax.set_xticks(ds_horizons)
             ax.grid(True, linestyle=":", alpha=0.6)
             continue
 
@@ -217,20 +225,27 @@ def plot_multi_horizon_comparison(df: pd.DataFrame):
 
         ax.set_title(dataset_titles.get(ds, ds), fontsize=12, fontweight="bold", pad=12, color="#212121")
         ax.set_xlabel("Forecast Horizon H", fontsize=10.5, fontweight="semibold")
-        if idx == 0:
+        if idx % 4 == 0:
             ax.set_ylabel("Normalized Test MSE (Lower is Better)", fontsize=11, fontweight="bold")
-        ax.set_xticks(HORIZONS)
+        ds_horizons = [24, 36, 48, 60] if ds == "ILI" else ([96, 192] if ds == "Solar" else HORIZONS)
+        ax.set_xticks(ds_horizons)
         ax.grid(True, linestyle=":", alpha=0.6)
-        ax.legend(fontsize=8.5, loc="upper left", frameon=True, facecolor="#FFFFFF", edgecolor="#DDDDDD")
+        ax.legend(fontsize=8.0, loc="upper left", frameon=True, facecolor="#FFFFFF", edgecolor="#DDDDDD")
 
     fig.suptitle("Multi-Horizon Generalization: Long-Term Forecasting Across Horizons H ∈ {96, 192, 336, 720}",
-                 fontsize=13.5, fontweight="bold", color="#111111", y=1.02)
+                 fontsize=14.0, fontweight="bold", color="#111111", y=0.995)
     plt.tight_layout()
 
     for fmt in ["png", "pdf"]:
         out_file = OUT_DIR / f"multi_horizon_mse_comparison.{fmt}"
         plt.savefig(out_file, bbox_inches="tight", dpi=300)
     print(f"[Done] Saved multi-horizon comparison plot: {OUT_DIR / 'multi_horizon_mse_comparison.png'}")
+
+    artifact_dir = Path("/home/j/j_elbeti/.gemini/antigravity-cli/brain/ff49aa56-369d-4ca3-893f-837c5a15564f")
+    if artifact_dir.exists():
+        import shutil
+        shutil.copy(OUT_DIR / "multi_horizon_mse_comparison.png", artifact_dir / "multi_horizon_mse_comparison.png")
+        print(f"[Done] Copied to artifact directory: {artifact_dir / 'multi_horizon_mse_comparison.png'}")
     plt.close()
 
 
