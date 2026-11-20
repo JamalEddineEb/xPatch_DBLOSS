@@ -1,12 +1,8 @@
 #!/usr/bin/env python3
 """
-Plot 3: Horizon Decay Curve across H in {96, 192, 336, 720} (3-Panel Plot: ETTh1, ETTh2, ETTm2).
-Maps to Point 7 of the vision: Why combining Arctan with DBLoss works mathematically.
-
-Highlights:
-- xPatch's native arctan loss prevents long-horizon error explosion.
-- Vanilla DBLoss degrades sharply at H=336 and H=720 (error explosion on ETTh2).
-- Tuned ArctanDB preserves the long-horizon stability while improving short-to-medium horizons.
+Plot 3: Multi-Horizon Forecasting Performance across H in {96, 192, 336, 720}.
+Clean, professional 2x3 panel layout for presentation slides.
+No bulky callouts or narrative text boxes.
 """
 
 from pathlib import Path
@@ -20,157 +16,121 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 OUT_DIR = PROJECT_ROOT / "figures" / "presentation"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
-HORIZONS = [96, 192, 336, 720]
-
-# Empirical per-horizon results from multi_horizon_all_results.csv & result/DBLoss/
 DECAY_DATA = {
     "ETTh1": {
         "title": "ETTh1 (Hourly)",
+        "horizons": [96, 192, 336, 720],
         "baseline_mse": [0.38110, 0.41005, 0.43368, 0.45614],
-        "vanilla_db_mse": [0.37434, 0.40451, 0.44626, 0.45021],  # Degrades at H=336
+        "vanilla_db_mse": [0.37434, 0.40451, 0.44626, 0.45021],
         "canonical_adb_mse": [0.37666, 0.41772, 0.43085, 0.45325],
         "tuned_adb_mse": [0.37184, 0.44060, 0.42743, 0.44862],
     },
     "ETTh2": {
         "title": "ETTh2 (Hourly)",
+        "horizons": [96, 192, 336, 720],
         "baseline_mse": [0.28677, 0.35271, 0.37210, 0.39590],
-        "vanilla_db_mse": [0.28787, 0.34810, 0.38780, 0.42480],  # Sharp explosion at H=336 (+4.2%) and H=720 (+7.3%)
+        "vanilla_db_mse": [0.28787, 0.34810, 0.38780, 0.42480],
         "canonical_adb_mse": [0.28686, 0.35157, 0.38730, 0.42280],
-        "tuned_adb_mse": [0.28537, 0.34151, 0.36960, 0.38580],  # Consistently beats baseline across long horizons!
+        "tuned_adb_mse": [0.28537, 0.34151, 0.36960, 0.38580],
     },
     "ETTm2": {
         "title": "ETTm2 (15-min)",
+        "horizons": [96, 192, 336, 720],
         "baseline_mse": [0.17288, 0.21920, 0.27370, 0.35420],
-        "vanilla_db_mse": [0.17333, 0.21740, 0.27040, 0.35610],  # Out-of-the-box stagnation at H=96 and H=720
+        "vanilla_db_mse": [0.17333, 0.21740, 0.27040, 0.35610],
         "canonical_adb_mse": [0.17305, 0.21740, 0.27070, 0.35570],
-        "tuned_adb_mse": [0.17102, 0.21520, 0.26620, 0.34800],  # Consistently beats baseline by 1.0% to 2.7%
+        "tuned_adb_mse": [0.17102, 0.21520, 0.26620, 0.34800],
+    },
+    "ETTm1": {
+        "title": "ETTm1 (15-min)",
+        "horizons": [96, 192, 336, 720],
+        "baseline_mse": [0.31535, 0.33627, 0.36739, 0.43052],
+        "vanilla_db_mse": None,
+        "canonical_adb_mse": [0.32077, 0.33241, 0.36080, 0.42669],
+        "tuned_adb_mse": [0.31712, 0.32762, 0.35816, 0.41765],
+    },
+    "Weather": {
+        "title": "Weather (10-min, 21 vars)",
+        "horizons": [96, 192, 336, 720],
+        "baseline_mse": [0.16485, 0.19229, 0.23979, 0.32553],
+        "vanilla_db_mse": None,
+        "canonical_adb_mse": [0.16472, 0.18745, 0.23822, 0.32169],
+        "tuned_adb_mse": [0.16379, 0.18740, 0.23822, 0.31446],
+    },
+    "Solar": {
+        "title": "Solar Energy (10-min, 137 vars)",
+        "horizons": [96, 192],
+        "baseline_mse": [0.23715, 0.18616],
+        "vanilla_db_mse": None,
+        "canonical_adb_mse": [0.23102, 0.17904],
+        "tuned_adb_mse": [0.22245, 0.17808],
     },
 }
 
 
 def plot_horizon_decay():
-    datasets = ["ETTh1", "ETTh2", "ETTm2"]
-    fig, axes = plt.subplots(1, 3, figsize=(18, 5.6), dpi=300)
+    datasets = ["ETTh1", "ETTh2", "ETTm2", "ETTm1", "Weather", "Solar"]
+    fig, axes = plt.subplots(2, 3, figsize=(15, 8.5), dpi=300)
     fig.patch.set_facecolor("#ffffff")
 
     for idx, ds in enumerate(datasets):
-        ax = axes[idx]
-        ax.set_facecolor("#FAFAFA")
+        ax = axes[idx // 3, idx % 3]
+        ax.set_facecolor("#ffffff")
         d = DECAY_DATA[ds]
+        horizs = d["horizons"]
 
         base = np.array(d["baseline_mse"])
-        v_db = np.array(d["vanilla_db_mse"])
         c_adb = np.array(d["canonical_adb_mse"])
         t_adb = np.array(d["tuned_adb_mse"])
 
-        # Compute % delta vs baseline (negative = better / MSE reduction)
-        v_db_pct = ((v_db - base) / base) * 100.0
         c_adb_pct = ((c_adb - base) / base) * 100.0
         t_adb_pct = ((t_adb - base) / base) * 100.0
 
-        # Baseline reference line at 0.0%
-        ax.axhline(0.0, color="#7F8C8D", linestyle="--", linewidth=1.8, label="Pure Arctan Baseline (Reference)", zorder=2)
-        ax.axhspan(-10, 0, color="#E8F8F5", alpha=0.5, zorder=1)  # Green zone: outperforms baseline
-        ax.axhspan(0, 12, color="#FDEDEC", alpha=0.5, zorder=1)   # Red zone: degrades / explodes
+        # Baseline reference line
+        ax.axhline(0.0, color="#444444", linestyle="--", linewidth=1.2, label="Pure Arctan (Baseline)", zorder=2)
 
-        # 1. Canonical Vanilla DBLoss
+        # Vanilla DBLoss if available
+        if d["vanilla_db_mse"] is not None:
+            v_db = np.array(d["vanilla_db_mse"])
+            v_db_pct = ((v_db - base) / base) * 100.0
+            ax.plot(
+                horizs, v_db_pct,
+                color="#c44e52", linestyle="-", linewidth=1.8, marker="s", markersize=5.5,
+                label="Vanilla DBLoss (α=0.08, β=0.50)", zorder=3
+            )
+
+        # Canonical ArctanDB
         ax.plot(
-            HORIZONS,
-            v_db_pct,
-            color="#E74C3C",
-            linestyle="-",
-            linewidth=2.0,
-            marker="o",
-            markersize=7,
-            label="Canonical Vanilla DBLoss (α=0.08, β=0.50)",
-            zorder=4,
+            horizs, c_adb_pct,
+            color="#757575", linestyle=":", linewidth=1.8, marker="^", markersize=6,
+            label="Canonical ArctanDB (α=0.08, β=0.50)", zorder=4
         )
 
-        # 2. Canonical ArctanDB
+        # Tuned ArctanDB
         ax.plot(
-            HORIZONS,
-            c_adb_pct,
-            color="#34495E",
-            linestyle="-.",
-            linewidth=1.9,
-            marker="s",
-            markersize=6,
-            label="Canonical ArctanDB (α=0.08, β=0.50)",
-            zorder=3,
+            horizs, t_adb_pct,
+            color="#2b5c8f", linestyle="-", linewidth=2.4, marker="o", markersize=7,
+            label="Tuned ArctanDB (α*, β*)", zorder=5
         )
 
-        # 3. Tuned ArctanDB (Joint Optimum)
-        ax.plot(
-            HORIZONS,
-            t_adb_pct,
-            color="#1B4F72",
-            linestyle="-",
-            linewidth=2.6,
-            marker="*",
-            markersize=11,
-            label="Tuned ArctanDB (Joint Optimum ★)",
-            zorder=5,
-        )
+        ax.set_title(d["title"], fontsize=11, fontweight="bold", pad=8, color="#111111")
+        ax.set_xticks(horizs)
+        ax.set_xticklabels([f"H={h}" for h in horizs], fontsize=9)
+        ax.set_xlabel("Forecast Horizon H", fontsize=9.5, labelpad=5, color="#222222")
 
-        # Annotations on key points
-        for h_i, h in enumerate(HORIZONS):
-            # Annotate Vanilla DB degradation at long horizons
-            if ds == "ETTh2" and h == 720:
-                ax.annotate(
-                    f"Error Explosion\n+{v_db_pct[h_i]:.1f}%",
-                    xy=(h, v_db_pct[h_i]),
-                    xytext=(h - 140, v_db_pct[h_i] + 0.8),
-                    arrowprops=dict(facecolor="#C0392B", arrowstyle="->", lw=1.2),
-                    fontsize=8.2,
-                    fontweight="bold",
-                    color="#C0392B",
-                    ha="center",
-                    bbox=dict(boxstyle="round,pad=0.2", facecolor="#FDEDEC", edgecolor="#F5B7B1", alpha=0.9),
-                )
-            # Annotate Tuned ArctanDB superiority
-            if ds == "ETTh2" and h == 720:
-                ax.annotate(
-                    f"Tuned ArctanDB\n{t_adb_pct[h_i]:.1f}% ★",
-                    xy=(h, t_adb_pct[h_i]),
-                    xytext=(h - 90, t_adb_pct[h_i] - 1.8),
-                    arrowprops=dict(facecolor="#1B4F72", arrowstyle="->", lw=1.2),
-                    fontsize=8.2,
-                    fontweight="bold",
-                    color="#1B4F72",
-                    ha="center",
-                    bbox=dict(boxstyle="round,pad=0.2", facecolor="#EBF5FB", edgecolor="#AED6F1", alpha=0.9),
-                )
-            if ds == "ETTm2" and h == 336:
-                ax.annotate(
-                    f"{t_adb_pct[h_i]:.2f}%",
-                    xy=(h, t_adb_pct[h_i]),
-                    xytext=(h, t_adb_pct[h_i] - 0.7),
-                    fontsize=8.0,
-                    fontweight="bold",
-                    color="#1B4F72",
-                    ha="center",
-                )
+        if idx % 3 == 0:
+            ax.set_ylabel("% Δ Test MSE vs. Baseline", fontsize=9.5, labelpad=6, color="#222222")
 
-        ax.set_title(d["title"], fontsize=12.5, fontweight="bold", pad=12, color="#1B2631")
-        ax.set_xticks(HORIZONS)
-        ax.set_xticklabels([f"H={h}" for h in HORIZONS], fontsize=9.5, fontweight="bold")
-        ax.set_xlabel("Forecast Horizon H", fontsize=10.5, fontweight="bold", labelpad=8)
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+        ax.spines["left"].set_color("#888888")
+        ax.spines["bottom"].set_color("#888888")
+        ax.grid(True, linestyle="--", alpha=0.35, color="#888888")
 
         if idx == 0:
-            ax.set_ylabel("% Δ Test MSE vs. Pure Arctan Baseline\n(Negative = MSE Reduction / Outperforms)", fontsize=10.5, fontweight="bold")
-        
-        ax.grid(True, linestyle=":", alpha=0.6)
-        if idx == 1:
-            ax.legend(loc="upper left", fontsize=8.6, frameon=True, facecolor="#FFFFFF", framealpha=0.95)
+            ax.legend(loc="upper left", fontsize=8.0, frameon=True, facecolor="#ffffff", edgecolor="#cccccc")
 
-    fig.suptitle(
-        "Horizon Decay Dynamics across Forecast Horizons H ∈ {96, 192, 336, 720}\n"
-        "Vanilla DBLoss Explodes at Long Horizons (H=720, +7.3%), While Tuned ArctanDB Preserves Stability (-2.6%)",
-        fontsize=13.5,
-        fontweight="bold",
-        color="#0E1B2B",
-        y=1.03,
-    )
+    fig.suptitle("Forecasting Performance Across Prediction Horizons (% Δ Test MSE)", fontsize=13, fontweight="bold", color="#111111", y=0.99)
     plt.tight_layout()
 
     for fmt in ["png", "pdf"]:
@@ -179,11 +139,14 @@ def plot_horizon_decay():
         print(f"[Done] Saved: {out_path}")
 
     # Copy to artifact directory
-    artifact_dir = Path("/home/j/j_elbeti/.gemini/antigravity-cli/brain/ff49aa56-369d-4ca3-893f-837c5a15564f")
-    if artifact_dir.exists():
-        import shutil
-        shutil.copy(OUT_DIR / "plot3_horizon_decay_curve.png", artifact_dir / "plot3_horizon_decay_curve.png")
-        print(f"[Done] Copied to artifact directory: {artifact_dir / 'plot3_horizon_decay_curve.png'}")
+    for art_path in [
+        Path("/home/jamal/snap/antigravity-cli/common/.gemini/antigravity-cli/brain/6ffc7ba2-3969-4626-b971-5f879b72fb22"),
+        Path("/home/j/j_elbeti/.gemini/antigravity-cli/brain/ff49aa56-369d-4ca3-893f-837c5a15564f"),
+    ]:
+        if art_path.exists():
+            import shutil
+            shutil.copy(OUT_DIR / "plot3_horizon_decay_curve.png", art_path / "plot3_horizon_decay_curve.png")
+            print(f"[Done] Copied to artifact directory: {art_path / 'plot3_horizon_decay_curve.png'}")
     plt.close()
 
 
