@@ -77,3 +77,14 @@ If you have any questions or suggestions, feel free to contact:
 
 Or describe it in Issues.
 # xPatch_DBLOSS
+
+## xPatch integration review
+
+This student project investigates DBLoss and ArctanDBLoss with xPatch, using original ArctanLoss as the baseline. The upstream DBLoss documentation above is retained for attribution and setup.
+
+- Presentation figures: `figures/presentation/`.
+- Existing multi-horizon results: `figures/multi_horizon/multi_horizon_all_results.csv`.
+- [Reproduction guide](verification/README.md) and [audit findings](verification/AUDIT.md).
+- [Presentation limitations](verification/PRESENTATION_NOTES.md).
+
+The historical experiments are exploratory: the partner reported one run per configuration and probable use of test data for tuning. Reported improvements are not independent confirmation of superiority. No new training results are claimed.
