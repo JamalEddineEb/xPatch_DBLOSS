@@ -240,13 +240,6 @@ def plot_1sample_decomposition():
         out_path = OUT_DIR / f"plot4_1sample_decomposition.{fmt}"
         plt.savefig(out_path, bbox_inches="tight", dpi=300)
         print(f"[Done] Saved: {out_path}")
-
-    # Copy to artifact directory
-    artifact_dir = Path("/home/j/j_elbeti/.gemini/antigravity-cli/brain/ff49aa56-369d-4ca3-893f-837c5a15564f")
-    if artifact_dir.exists():
-        import shutil
-        shutil.copy(OUT_DIR / "plot4_1sample_decomposition.png", artifact_dir / "plot4_1sample_decomposition.png")
-        print(f"[Done] Copied to artifact directory: {artifact_dir / 'plot4_1sample_decomposition.png'}")
     plt.close()
 
 

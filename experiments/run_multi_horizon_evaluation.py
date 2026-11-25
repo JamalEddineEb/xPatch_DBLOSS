@@ -18,7 +18,7 @@ from typing import Dict, List, Any, Tuple
 import pandas as pd
 import numpy as np
 
-PYTHON_EXEC = "/speed-scratch/j_elbeti/myconda/bin/python"
+PYTHON_EXEC = sys.executable
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SAVE_BASE = "result/multi_horizon"
 

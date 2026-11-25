@@ -40,6 +40,8 @@ def parse_report_file(csv_path: Path) -> Tuple[Optional[float], Optional[float]]
 
 def find_report_in_dirs(dataset: str, subfolder_prefix: str) -> Optional[Tuple[float, float]]:
     candidates = [
+        PROJECT_ROOT / "results" / "multi_horizon" / dataset / f"{subfolder_prefix}*" / "*test_report*.csv",
+        PROJECT_ROOT / "results" / "sensitivity" / dataset / f"{subfolder_prefix}*" / "*test_report*.csv",
         RESULT_DIR / dataset / f"{subfolder_prefix}*" / "*test_report*.csv",
         PROJECT_ROOT / "result" / "result" / "multi_horizon" / dataset / f"{subfolder_prefix}*" / "*test_report*.csv",
         PROJECT_ROOT / "result" / "sensitivity" / dataset / f"{subfolder_prefix}*" / "*test_report*.csv",
@@ -240,12 +242,6 @@ def plot_multi_horizon_comparison(df: pd.DataFrame):
         out_file = OUT_DIR / f"multi_horizon_mse_comparison.{fmt}"
         plt.savefig(out_file, bbox_inches="tight", dpi=300)
     print(f"[Done] Saved multi-horizon comparison plot: {OUT_DIR / 'multi_horizon_mse_comparison.png'}")
-
-    artifact_dir = Path("/home/j/j_elbeti/.gemini/antigravity-cli/brain/ff49aa56-369d-4ca3-893f-837c5a15564f")
-    if artifact_dir.exists():
-        import shutil
-        shutil.copy(OUT_DIR / "multi_horizon_mse_comparison.png", artifact_dir / "multi_horizon_mse_comparison.png")
-        print(f"[Done] Copied to artifact directory: {artifact_dir / 'multi_horizon_mse_comparison.png'}")
     plt.close()
 
 

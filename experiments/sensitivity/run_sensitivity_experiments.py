@@ -16,7 +16,7 @@ import multiprocessing as mp
 from pathlib import Path
 from typing import List, Dict, Any, Optional
 
-PYTHON_EXEC = "/speed-scratch/j_elbeti/myconda/bin/python"
+PYTHON_EXEC = sys.executable
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_GPUS = [2, 3, 5]
 

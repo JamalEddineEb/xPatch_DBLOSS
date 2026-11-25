@@ -192,8 +192,6 @@ def render_heatmap_figure(datasets, base_name, fig_size=(25, 5.2)):
 
     # Copy to artifact directories
     artifact_dirs = [
-        Path("/home/j/j_elbeti/.gemini/antigravity-cli/brain/07287419-7dea-408b-b495-d0fd7e2fa70f"),
-        Path("/home/j/j_elbeti/.gemini/antigravity-cli/brain/ff49aa56-369d-4ca3-893f-837c5a15564f"),
     ]
     for adir in artifact_dirs:
         if adir.exists():

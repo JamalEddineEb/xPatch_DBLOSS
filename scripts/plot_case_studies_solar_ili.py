@@ -247,7 +247,6 @@ def plot_decomposed_case(c, filename: str):
 
     for art_path in [
         Path("/home/jamal/snap/antigravity-cli/common/.gemini/antigravity-cli/brain/6ffc7ba2-3969-4626-b971-5f879b72fb22"),
-        Path("/home/j/j_elbeti/.gemini/antigravity-cli/brain/ff49aa56-369d-4ca3-893f-837c5a15564f"),
     ]:
         if art_path.exists():
             import shutil
@@ -299,7 +298,6 @@ def plot_master_side_by_side(c_solar, c_ili):
 
     for art_path in [
         Path("/home/jamal/snap/antigravity-cli/common/.gemini/antigravity-cli/brain/6ffc7ba2-3969-4626-b971-5f879b72fb22"),
-        Path("/home/j/j_elbeti/.gemini/antigravity-cli/brain/ff49aa56-369d-4ca3-893f-837c5a15564f"),
     ]:
         if art_path.exists():
             import shutil

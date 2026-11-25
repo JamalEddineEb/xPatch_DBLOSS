@@ -13,7 +13,7 @@ if ($#argv < 1) then
 endif
 set LOSS = $argv[1]
 
-conda activate /speed-scratch/j_elbeti/myconda
+# Activate your python/conda environment before running if needed
 
 set DATASETS = ( ETTh1 ETTh2 ETTm1 ETTm2 Weather Solar Electricity Traffic )
 set HORIZONS = ( 96 192 )

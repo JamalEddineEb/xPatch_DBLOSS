@@ -48,6 +48,7 @@ def parse_report_file(csv_path: Path) -> Tuple[Optional[float], Optional[float]]
 def find_report_files(dataset: str, subfolder_name: str) -> List[Path]:
     """Search for test_report csv across candidate result directories."""
     candidates = [
+        PROJECT_ROOT / "results" / "sensitivity" / dataset / subfolder_name / "*test_report*.csv",
         RESULT_DIR / dataset / subfolder_name / "*test_report*.csv",
         PROJECT_ROOT / "result" / "result" / "sensitivity" / dataset / subfolder_name / "*test_report*.csv",
         PROJECT_ROOT / "result" / dataset / subfolder_name / "*test_report*.csv",
@@ -68,9 +69,14 @@ def get_arctan_baseline(dataset: str, horizon: int = 96) -> Tuple[Optional[float
         if mse is not None:
             return mse, mae
 
-    # 2. Check canonical Arctan baseline in result/Arctan
-    canon_pat = PROJECT_ROOT / "result" / "Arctan" / dataset / "*test_report*.csv"
-    files = sorted(glob.glob(str(canon_pat)), reverse=True)
+    # 2. Check canonical Arctan baseline in results/01_normal_xpatch or result/Arctan
+    for canon_pat in [
+        PROJECT_ROOT / "results" / "01_normal_xpatch" / dataset / "*test_report*.csv",
+        PROJECT_ROOT / "result" / "Arctan" / dataset / "*test_report*.csv",
+    ]:
+        files = sorted(glob.glob(str(canon_pat)), reverse=True)
+        if files:
+            break
     for f in files:
         try:
             df = pd.read_csv(f)

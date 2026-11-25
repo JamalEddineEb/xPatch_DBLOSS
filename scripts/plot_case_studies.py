@@ -219,13 +219,6 @@ def main():
         out_path=out_dir / "case_study_dbloss_wins.png"
     )
 
-    # Also copy to brain artifact directory
-    art_dir = Path("/home/j/j_elbeti/.gemini/antigravity-cli/brain/0c5d8bce-bf6c-4ce8-9792-754d9811d85d")
-    import shutil
-    for fname in ["case_study_pure_arctan_wins.png", "case_study_arctandb_wins.png", "case_study_dbloss_wins.png"]:
-        shutil.copy(out_dir / fname, art_dir / fname)
-        print(f"Copied to artifact dir: {fname}")
-
 
 if __name__ == "__main__":
     main()
