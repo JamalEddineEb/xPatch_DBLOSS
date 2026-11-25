@@ -1,5 +1,7 @@
 # xPatch loss experiments — reproduction guide
 
+> **Superseded (2026-11-25).** The figures and summary CSV referenced below were removed because they mixed runs from different code versions and contained hand-entered numbers. See the "Reproducing everything" section of the top-level README.md. `check_losses.py` is still valid.
+
 Run commands from repository root. Original upstream installation instructions remain in README.md. Use a compatible Python environment and install requirements-docker.txt; download datasets using the original README link into dataset/. Full benchmark needs dependencies and a suitable GPU environment.
 
 ## Review without retraining

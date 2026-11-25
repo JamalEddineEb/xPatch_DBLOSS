@@ -1,90 +1,200 @@
-# DBLoss: Decomposition-based Loss Function for Time Series Forecasting
+# xPatch_DBLOSS: decomposition-based losses for xPatch
 
-**This code is the official PyTorch implementation of our NIPS'25 paper: [DBLoss: Decomposition-based Loss Function for Time Series Forecasting]().**
+[xPatch](https://arxiv.org/abs/2412.17323) is a time-series forecasting model that
+splits its input into trend and seasonal parts and is trained with an
+arctan-weighted loss that down-weights distant forecast steps.
+[DBLoss](https://arxiv.org/abs/2510.14510) is a loss function that applies the
+same kind of trend/seasonal split to the *forecast error* and penalises the two
+parts separately.
 
-[![NeurIPS](https://img.shields.io/badge/NeurIPS'25-DBLoss-orange)](https://arxiv.org/pdf/2510.14510)  [![Python](https://img.shields.io/badge/Python-3.8%2B-blue)](https://www.python.org/)  [![PyTorch](https://img.shields.io/badge/PyTorch-2.4.1-blue)](https://pytorch.org/)  ![Stars](https://img.shields.io/github/stars/decisionintelligence/DBLoss) 
+This repository asks whether training xPatch with a decomposition-based loss
+improves its forecasts. It compares three losses on the same model, data and
+training protocol:
 
-If you find this project helpful, please don't forget to give it a ⭐ Star to show your support. Thank you!
+- **ArctanLoss**: xPatch's original loss (baseline);
+- **DBLoss**: the decomposition-based loss as published;
+- **ArctanDBLoss**: DBLoss combined with xPatch's arctan horizon weighting (proposed here).
 
-## Introduction
-
-<div align="center">
-<img alt="Logo" src="docs/figures/DBLoss.png" width="80%"/>
-</div>
-
-Time series forecasting holds significant value in various domains such as economics, traffic, energy, and AIOps, as accurate predictions facilitate informed decision-making. However, the existing Mean Squared Error (MSE) loss function sometimes fails to accurately capture the seasonality or trend within the forecasting horizon, even when decomposition modules are used in the forward process to model the trend and seasonality separately. To address these challenges, we propose a simple yet effective **D**ecomposition-**B**ased **Loss** function called **DBLoss**. This method uses exponential moving averages to decompose the time series into seasonal and trend components within the forecasting horizon, and then calculates the loss for each of these components separately, followed by weighting them. As a general loss function, DBLoss can be combined with any deep learning forecasting model. Extensive experiments demonstrate that DBLoss significantly improves the performance of state-of-the-art models across diverse real-world datasets and provides a new perspective on the design of time series loss functions.
-
-
-
-## Quickstart
-> [!IMPORTANT]
-> this project is fully tested under python 3.8, it is recommended that you set the Python version to 3.8.
-1. Installation:
-
-> ```shell
-> pip install -r requirements-docker.txt
-> ```
-
-2. Data preparation:
-
-You can obtained the well pre-processed datasets from [Google Drive](https://drive.google.com/file/d/1vgpOmAygokoUt235piWKUjfwao6KwLv7/view?usp=drive_link). Then place the downloaded data under the folder `./dataset`. 
-
-3. Train and evaluate model:
-
-- To see the model structure of DBLoss, [click here](https://github.com/decisionintelligence/DBLoss/blob/main/ts_benchmark/baselines/utils.py).
-
-- We provide the experiment scripts for all benchmarks under the folder `./scripts/multivariate_forecast`. For example you can reproduce a experiment result as the following:
-
-```shell
-sh ./scripts/multivariate_forecast/ETTh1_script/DLinear.sh
-```
-
-
+The experiments run in the [TFB](https://github.com/decisionintelligence/TFB)
+benchmark framework. The code is based on the
+[official DBLoss implementation](https://github.com/decisionintelligence/DBLoss).
 
 ## Results
 
-Long-term multivariate forecasting results. The table reports MSE and MAE for different forecasting horizons F ∈ {96, 192, 336, 720}. The parameters for the baselines are kept consistent with those of [TFB](https://github.com/decisionintelligence/TFB). The better results are highlighted in bold.
+<!-- RESULTS:START -->
+Test error with β = 0.5 (no tuning), mean over seeds 2021, 2022, 2023. Δ is the change relative to ArctanLoss (xPatch); negative is better. ✓ / ✗: better / worse on every seed by more than twice the baseline's seed-to-seed variation; unmarked: no clear difference. MSE and MAE are on standardized data.
 
-<div align="center">
-<img alt="Logo" src="docs/figures/exp.png" width="100%"/>
-</div>
+| Dataset | Horizon | ArctanLoss (xPatch) MSE / MAE | DBLoss ΔMSE | DBLoss ΔMAE | ArctanDBLoss ΔMSE | ArctanDBLoss ΔMAE |
+|---|---|---|---|---|---|---|
+| ETTh1 | 96 | 0.380 / 0.391 | -1.4% ✓ | +1.3% | -1.4% ✓ | +1.1% |
+| ETTh1 | 720 | 0.457 / 0.460 | -1.7% ✓ | +0.0% | -1.6% ✓ | +0.0% |
+| ETTh2 | 96 | 0.286 / 0.331 | -0.5% | +0.2% | -0.8% | +0.0% |
+| ETTh2 | 720 | 0.411 / 0.438 | -3.0% ✓ | -1.7% | -3.1% ✓ | -1.7% |
+| ETTm1 | 96 | 0.314 / 0.342 | +1.1% ✗ | +3.8% | +1.2% ✗ | +3.7% |
+| ETTm1 | 720 | 0.426 / 0.418 | -0.4% | +1.6% | -0.7% | +1.3% |
+| Exchange | 96 | 0.083 / 0.199 | +0.0% | +0.1% | -0.7% | -0.3% |
+| Exchange | 720 | 0.883 / 0.710 | -1.7% | -0.8% | -1.8% | -0.9% |
 
+*Generated by `scripts/assess_losses.py`.*
+<!-- RESULTS:END -->
 
+![Change in test error vs xPatch's loss](figures/result_change_vs_xpatch_loss.png)
 
-## Citation
+**Key findings**
 
-If you find this repo useful, please cite our paper.
+- Replacing ArctanLoss with a decomposition-based loss lowers test MSE on ETTh1
+  (both horizons) and on ETTh2 at H = 720, raises it on ETTm1 at H = 96, and makes
+  no difference beyond seed-to-seed variation elsewhere.
+- ArctanDBLoss and DBLoss give practically the same results: adding xPatch's
+  arctan horizon weighting to DBLoss does not change accuracy.
+- On ETTh1 at H = 96, lower MSE comes with higher MAE: the seasonal term
+  penalises squared error, while ArctanLoss penalises absolute error.
+- On ETTh1 at H = 96, the MSE gain is in the second half of the forecast; the
+  first steps are unchanged (see `result_error_by_forecast_step`).
+- Choosing β on the validation set did not improve on the default β = 0.5.
 
+The full numbers (per dataset, horizon and loss, with seed-to-seed variation and
+validation-selected β) are in [`results/assessment_summary.md`](results/assessment_summary.md);
+the data behind every figure is in [`results/tables/`](results/tables/).
+
+| Figure | What it shows |
+|---|---|
+| [`result_change_vs_xpatch_loss`](figures/result_change_vs_xpatch_loss.png) | % change in test MSE and MAE of DBLoss and ArctanDBLoss relative to ArctanLoss, mean and range over 3 seeds |
+| [`result_error_by_forecast_step`](figures/result_error_by_forecast_step.png) | test MSE at each forecast step for the three losses |
+| [`result_forecast_example`](figures/result_forecast_example.png) | one real test window with the three forecasts |
+| [`backup_beta_sensitivity`](figures/backup_beta_sensitivity.png) | how the results depend on the loss weight β |
+
+## The losses
+
+Notation: forecast ŷ and target y over H steps. `DECOMP(α)` splits a series into
+a trend T = EMA_α(x) (exponential moving average) and a seasonal part S = x − T.
+r_i = −atan(i) + π/4 + 1 is xPatch's weight for forecast step i: 1 at the first
+step, decreasing for later steps.
+
+| Loss | Definition |
+|---|---|
+| `ArctanLoss` | mean(r_i · \|ŷ − y\|) |
+| `DBLoss` | L_S = MSE(Ŝ, S), L_T = MAE(T̂, T), L_T ← L_T · stopgrad(L_S / L_T), L = β·L_S + (1−β)·L_T |
+| `ArctanDBLoss` | as DBLoss, with r_i on both terms: L_S = mean(r_i·(Ŝ−S)²), L_T = mean(r_i·\|T̂−T\|) |
+
+The trend term is rescaled to the size of the seasonal term (with no gradient
+through the scale factor), so β is the actual share of the loss given to the
+seasonal part. β = 0.5 weights both parts equally.
+
+### Using a loss in your own code
+
+The losses are plain PyTorch modules (`ts_benchmark/baselines/utils.py`) that take
+tensors of shape `[batch, horizon, channels]` (run from the repository root, or add
+it to `PYTHONPATH`):
+
+```python
+from ts_benchmark.baselines.utils import ArctanDBLoss, DBLoss, ArctanLoss
+
+criterion = ArctanDBLoss(alpha=0.08, beta=0.5, horizon=96)
+loss = criterion(prediction, target)   # both [batch, 96, channels]
+loss.backward()
 ```
 
-@inproceedings{qiu2025DBLoss,
-title     = {DBLoss: Decomposition-based Loss Function for Time Series Forecasting},
-author    = {Xiangfei Qiu and Xingjian Wu and Hanyin Cheng and Xvyuan Liu and Chenjuan Guo and Jilin Hu and Bin Yang},
-booktitle = {NeurIPS},
-year      = {2025}
-}
+## Installation
+
+Python 3.8 and PyTorch 2.4.1 (tested on NVIDIA GPUs):
+
+```shell
+git clone <this repository>
+cd xPatch_DBLOSS
+pip install -r requirements-docker.txt
 ```
 
+Download the pre-processed datasets from
+[Google Drive](https://drive.google.com/file/d/1vgpOmAygokoUt235piWKUjfwao6KwLv7/view?usp=drive_link)
+(provided by the TFB/DBLoss authors) and extract them so that the CSV files are
+in `dataset/forecasting/` (for example `dataset/forecasting/ETTh1.csv`).
 
+## Training a single model
 
-## Contact
+All commands are run from the repository root.
 
-If you have any questions or suggestions, feel free to contact:
+`scripts/run_benchmark.py` trains and evaluates xPatch on one dataset. The loss
+and its parameters are model hyper-parameters:
 
-- [Xiangfei Qiu](https://qiu69.github.io/) ([xfqiu@stu.ecnu.edu.cn](mailto:xfqiu@stu.ecnu.edu.cn))
+```shell
+python scripts/run_benchmark.py \
+  --config-path rolling_forecast_config.json \
+  --data-name-list ETTh1.csv \
+  --strategy-args '{"horizon": 96}' \
+  --model-name xPatch.xPatch \
+  --model-hyper-params '{"loss": "ArctanDBLoss", "alpha": 0.08, "beta": 0.5, "horizon": 96, "seq_len": 96, "norm": true}' \
+  --gpus 0 --num-workers 1 --timeout 60000 \
+  --save-path my_first_run
+```
 
-- [Xingjian Wu](https://ccloud0525.github.io/) ([xjwu@stu.ecnu.edu.cn](mailto:xjwu@stu.ecnu.edu.cn))
+The test metrics are written to `result/my_first_run/`. Use `"loss": "DBLoss"`
+or `"loss": "ArctanLoss"` to train with the other losses.
 
-Or describe it in Issues.
-# xPatch_DBLOSS
+## Reproducing all results
 
-## xPatch integration review
+The full experiment is defined in [`experiments/specs.py`](experiments/specs.py).
+Three commands train every configuration and rebuild the results and figures:
 
-This student project investigates DBLoss and ArctanDBLoss with xPatch, using original ArctanLoss as the baseline. The upstream DBLoss documentation above is retained for attribution and setup.
+```shell
+python experiments/run_experiments.py --run --gpus 0    # 1. train all configurations
+python scripts/index_results.py                         # 2. collect their metrics
+python scripts/assess_losses.py                         # 3. tables -> results/, figures -> figures/
+```
 
-- Presentation figures: `figures/presentation/`.
-- Existing multi-horizon results: `figures/multi_horizon/multi_horizon_all_results.csv`.
-- [Reproduction guide](verification/README.md) and [audit findings](verification/AUDIT.md).
-- [Presentation limitations](verification/PRESENTATION_NOTES.md).
+- Step 1 trains 174 models, each in 1–5 minutes: about **7 GPU-hours on one
+  A100**. List several GPUs (`--gpus 0 1 2 3`) to run in parallel. Without
+  `--run`, it only lists the configurations. If it is interrupted, run step 2
+  and then step 1 again: finished runs are skipped.
+- Each run is saved in `result/runs/<dataset>/h<horizon>/<loss>.../seed<seed>/`,
+  with its configuration and the git commit it was produced with (`run_meta.json`)
+  and its per-epoch validation metrics.
+- To run a different experiment (other datasets, horizons, seeds or β values),
+  edit `experiments/specs.py` and repeat the three commands.
 
-The historical experiments are exploratory: the partner reported one run per configuration and probable use of test data for tuning. Reported improvements are not independent confirmation of superiority. No new training results are claimed.
+### Experimental protocol
+
+- **Datasets:** ETTh1, ETTh2, ETTm1 and Exchange. **Horizons:** 96 and 720 steps.
+- **Seeds:** 2021, 2022 and 2023 for every configuration; comparisons between
+  losses are paired by seed.
+- **Model settings:** lookback of 96 steps for H = 96 and 512 for H = 720; other
+  architecture settings per dataset in `experiments/specs.py`.
+- **Loss parameters:** α = 0.08 (xPatch's default). β ∈ {0.2, 0.5, 0.8} is chosen
+  for each seed on the validation set; results with the default β = 0.5 are also
+  reported. The test set is never used to choose anything.
+- **Training:** the same early stopping and checkpoint selection (validation
+  arctan-weighted MAE) for every loss.
+- **Reading the results:** a loss is reported as better or worse than ArctanLoss
+  only if all three seeds agree and the average change is more than twice the
+  baseline's own seed-to-seed variation.
+
+### Limitations
+
+- Four datasets and two horizons. ETTm2, Weather and Electricity, and horizons
+  192 and 336, were not run because of compute.
+- Three seeds per configuration; α was not tuned.
+
+## Repository structure
+
+| Path | Content |
+|---|---|
+| `ts_benchmark/baselines/utils.py` | trend/seasonal decomposition and the loss functions |
+| `ts_benchmark/baselines/deep_forecasting_model_base.py` | training loop: loss selection, validation metrics, early stopping |
+| `ts_benchmark/baselines/xPatch/` | the xPatch model |
+| `scripts/run_benchmark.py` | train and evaluate one model (TFB entry point) |
+| `experiments/specs.py` | the experiment: datasets, horizons, seeds, β values, model settings |
+| `experiments/run_experiments.py` | train every configuration of the experiment |
+| `experiments/run_one.py` | train one configuration and record its metadata |
+| `scripts/index_results.py` | collect the metrics of all runs into `results/index.csv` |
+| `scripts/assess_losses.py` | build the result tables and figures |
+| `verification/check_losses.py` | quick numerical check of the losses |
+
+## References
+
+- S. Stitsyuk and J. Choi. *xPatch: Dual-Stream Time Series Forecasting with Exponential Seasonal-Trend Decomposition.* AAAI 2025.
+- X. Qiu et al. *DBLoss: Decomposition-based Loss Function for Time Series Forecasting.* NeurIPS 2025.
+- X. Qiu et al. *TFB: Towards Comprehensive and Fair Benchmarking of Time Series Forecasting Methods.* PVLDB 2024.
+
+## License
+
+MIT; see [`LICENSE`](LICENSE).

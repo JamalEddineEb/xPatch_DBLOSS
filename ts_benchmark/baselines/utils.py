@@ -13,9 +13,24 @@ from ts_benchmark.baselines.time_series_library.utils.timefeatures import (
 )
 from ts_benchmark.utils.data_processing import split_time
 
+# ---------------------------------------------------------------------------
+# Decomposition and loss functions
+#
+# Notation (per batch): forecast y_hat and target y of shape [batch, H, channels].
+# DECOMP(alpha) splits a series into trend T = EMA_alpha(x) and season S = x - T.
+# r_i = -atan(i) + pi/4 + 1, i = 1..H, is xPatch's horizon weight: r_1 = 1 and it
+# decreases towards later forecast steps, so distant errors count less.
+# ---------------------------------------------------------------------------
+
+
 class EMA(nn.Module):
     """
-    Exponential Moving Average (EMA) block to highlight the trend of time series
+    Exponential moving average along the time axis (dim 1), used as the trend.
+
+    Recursion: T_1 = x_1,  T_t = alpha * x_t + (1 - alpha) * T_{t-1}.
+    Computed in closed form with cumulative sums (float64) for speed. Larger
+    alpha follows the series more closely; 1/alpha is roughly the window length.
+    Note: (1 - alpha)^(H-1) underflows for alpha >= ~0.6 at H=720.
     """
 
     def __init__(self, alpha):
@@ -37,7 +52,8 @@ class EMA(nn.Module):
 
 class DECOMP(nn.Module):
     """
-    Series decomposition block
+    Trend/season decomposition: returns (season, trend) with
+    trend = EMA_alpha(x) and season = x - trend.
     """
 
     def __init__(self, alpha):
@@ -51,6 +67,15 @@ class DECOMP(nn.Module):
 
 
 class ArctanLoss(nn.Module):
+    """
+    xPatch's original training loss: arctan-weighted absolute error.
+
+        L = mean_{b,i,c}( r_i * |y_hat - y| )
+
+    Args:
+        horizon: forecast length H (sets the weights r_1..r_H).
+    """
+
     def __init__(self, horizon):
         super().__init__()
         i = torch.arange(1, horizon + 1, dtype=torch.float32)
@@ -63,9 +88,22 @@ class ArctanLoss(nn.Module):
 
 class ArctanDBLoss(nn.Module):
     """
-    ArctanDBLoss: DBLoss with xPatch's horizon time-decay weighting.
-    Applies MSE to the seasonal component and MAE to the trend component,
-    both weighted by xPatch's horizon decay ratio: r_i = -atan(i) + pi/4 + 1.
+    ArctanDBLoss: DBLoss combined with xPatch's arctan horizon weighting.
+
+        L_S = mean( r_i * (S_hat - S)^2 )          seasonal term (squared error)
+        L_T = mean( r_i * |T_hat - T| )            trend term (absolute error)
+        L_T <- L_T * stopgrad(L_S / L_T)           rescale trend to seasonal magnitude
+        L   = beta * L_S + (1 - beta) * L_T
+
+    Identical to DBLoss except for the weights r_i. The rescaling (no gradient
+    through the factor) puts both terms on the same scale, so beta is the actual
+    seasonal share of the loss; gradients of the trend term still come from the
+    true trend error.
+
+    Args:
+        alpha: EMA smoothing factor of the decomposition.
+        beta: seasonal share of the loss, in [0, 1].
+        horizon: forecast length H (sets the weights r_1..r_H).
     """
 
     def __init__(self, alpha, beta, horizon):
@@ -81,11 +119,23 @@ class ArctanDBLoss(nn.Module):
         target_season, target_trend = self.decomp(target)
         season_loss = (r * (pred_season - target_season) ** 2).mean()
         trend_loss = (r * (pred_trend - target_trend).abs()).mean()
+        trend_loss = trend_loss * (season_loss / (trend_loss + 1e-8)).detach()
         return self.beta * season_loss + (1 - self.beta) * trend_loss
 
 
 class DBLoss(nn.Module):
-    """自定义分解损失函数（趋势+季节双损失）"""
+    """
+    DBLoss (Qiu et al., NeurIPS 2025): decomposition-based loss.
+
+        L_S = MSE(S_hat, S)                        seasonal term
+        L_T = MAE(T_hat, T)                        trend term
+        L_T <- L_T * stopgrad(L_S / L_T)           rescale trend to seasonal magnitude
+        L   = beta * L_S + (1 - beta) * L_T
+
+    Args:
+        alpha: EMA smoothing factor of the decomposition.
+        beta: seasonal share of the loss, in [0, 1].
+    """
 
     def __init__(self, alpha, beta):
         super().__init__()
@@ -102,8 +152,6 @@ class DBLoss(nn.Module):
         trend_loss = self.mae(pred_trend, target_trend)
         trend_loss = trend_loss * (season_loss / (trend_loss + 1e-8)).detach()
         return self.beta * season_loss + (1 - self.beta) * trend_loss
-
-
 
 
 def adjust_learning_rate(optimizer, epoch, args):

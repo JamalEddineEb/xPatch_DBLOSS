@@ -133,15 +133,18 @@ class DeepForecastingModelBase(ModelBase):
 
         :return: A tuple containing the initialized task loss function (`criterion`) and the optimizer (`optimizer`).
         """
+        # The xPatch model's own decomposition also reads config.alpha. `loss_alpha`
+        # (optional) sets the loss decomposition's alpha independently of the model.
+        loss_alpha = getattr(self.config, "loss_alpha", None)
+        loss_alpha = self.config.alpha if loss_alpha is None else loss_alpha
         if self.config.loss == "MSE":
             criterion = nn.MSELoss()
         elif self.config.loss == "MAE":
             criterion = nn.L1Loss()
         elif self.config.loss == "DBLoss":
-            criterion = DBLoss(self.config.alpha, self.config.beta)
-            print(self.config.alpha, self.config.beta)
-        elif self.config.loss in ["ArctanDBLoss", "DBLoss_Arctan"]:
-            criterion = ArctanDBLoss(self.config.alpha, self.config.beta, self.config.horizon)
+            criterion = DBLoss(loss_alpha, self.config.beta)
+        elif self.config.loss == "ArctanDBLoss":
+            criterion = ArctanDBLoss(loss_alpha, self.config.beta, self.config.horizon)
         elif self.config.loss in ["Arctan", "ArctanLoss"]:
             criterion = ArctanLoss(self.config.horizon)
         else:

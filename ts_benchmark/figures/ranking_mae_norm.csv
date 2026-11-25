@@ -1,5 +1,0 @@
-loss,mean_rank,wins,settings
-Arctan,1.0,2,2
-ArctanDBLoss,2.0,0,2
-DBLoss,3.0,0,2
-ArctanAuxDBLoss,4.0,0,2

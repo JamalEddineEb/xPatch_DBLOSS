@@ -1,61 +1,0 @@
-2026-11-14 12:42:12 [INFO] ts_benchmark.data.data_source(126): Start loading 1 series in parallel
-2026-11-14 12:42:12 [INFO] ts_benchmark.data.data_source(135): Data loading finished.
-2026-11-14 12:42:12 [INFO] ts_benchmark.data.suites.global_storage(40): Data server starting...
-2026-11-14 12:42:12 [INFO] ts_benchmark.data.suites.global_storage(41): Start sending data to the global storage.
-2026-11-14 12:42:12 [INFO] ts_benchmark.data.suites.global_storage(46): Notifying all workers to sync data from the global storage.
-2026-11-14 12:42:12 [INFO] ts_benchmark.data.suites.global_storage(49): Data server started.
-2026-11-14 12:42:12 [INFO] ts_benchmark.models.model_loader(102): Trying to load model ts_benchmark.baselines.xPatch.xPatch
-scheduling xPatch:   0%|          | 0/1 [00:00<?, ?it/s]2026-11-14 12:42:13 [WARNING] ts_benchmark.baselines.deep_forecasting_model_base(61): The model parameter horizon is deprecated. Please use pred_len.
----------------------------------------------------------- XPatch
-ArctanLoss()
-Training on cuda
-Tesla P6
-Total trainable parameters: 143982
-[Epoch 01] TrainLoss: 0.09502 | Val Arctan: 0.08057 | Val MSE: 0.21794 | Val MAE: 0.31698 | Trend Arctan: 0.05717 | Season Arctan: 0.04850
-Validation loss decreased (inf --> 0.080572).  Saving model ...
-Updating learning rate to 0.0001
-[Epoch 02] TrainLoss: 0.08910 | Val Arctan: 0.07967 | Val MSE: 0.21599 | Val MAE: 0.31368 | Trend Arctan: 0.05635 | Season Arctan: 0.04801
-Validation loss decreased (0.080572 --> 0.079668).  Saving model ...
-Updating learning rate to 0.0001
-[Epoch 03] TrainLoss: 0.08801 | Val Arctan: 0.07952 | Val MSE: 0.21577 | Val MAE: 0.31331 | Trend Arctan: 0.05635 | Season Arctan: 0.04759
-Validation loss decreased (0.079668 --> 0.079515).  Saving model ...
-Updating learning rate to 0.0001
-[Epoch 04] TrainLoss: 0.08719 | Val Arctan: 0.07986 | Val MSE: 0.21859 | Val MAE: 0.31484 | Trend Arctan: 0.05668 | Season Arctan: 0.04750
-EarlyStopping counter: 1 out of 10
-Updating learning rate to 9e-05
-[Epoch 05] TrainLoss: 0.08646 | Val Arctan: 0.07911 | Val MSE: 0.21498 | Val MAE: 0.31175 | Trend Arctan: 0.05611 | Season Arctan: 0.04724
-Validation loss decreased (0.079515 --> 0.079114).  Saving model ...
-Updating learning rate to 8.1e-05
-[Epoch 06] TrainLoss: 0.08600 | Val Arctan: 0.07934 | Val MSE: 0.21592 | Val MAE: 0.31285 | Trend Arctan: 0.05652 | Season Arctan: 0.04710
-EarlyStopping counter: 1 out of 10
-Updating learning rate to 7.290000000000001e-05
-[Epoch 07] TrainLoss: 0.08557 | Val Arctan: 0.07932 | Val MSE: 0.21550 | Val MAE: 0.31271 | Trend Arctan: 0.05650 | Season Arctan: 0.04709
-EarlyStopping counter: 2 out of 10
-Updating learning rate to 6.561e-05
-[Epoch 08] TrainLoss: 0.08522 | Val Arctan: 0.07924 | Val MSE: 0.21707 | Val MAE: 0.31248 | Trend Arctan: 0.05637 | Season Arctan: 0.04698
-EarlyStopping counter: 3 out of 10
-Updating learning rate to 5.904900000000001e-05
-[Epoch 09] TrainLoss: 0.08487 | Val Arctan: 0.07913 | Val MSE: 0.21467 | Val MAE: 0.31196 | Trend Arctan: 0.05636 | Season Arctan: 0.04701
-EarlyStopping counter: 4 out of 10
-Updating learning rate to 5.3144100000000005e-05
-[Epoch 10] TrainLoss: 0.08462 | Val Arctan: 0.07921 | Val MSE: 0.21649 | Val MAE: 0.31228 | Trend Arctan: 0.05646 | Season Arctan: 0.04695
-EarlyStopping counter: 5 out of 10
-Updating learning rate to 4.782969000000001e-05
-[Epoch 11] TrainLoss: 0.08441 | Val Arctan: 0.07934 | Val MSE: 0.21732 | Val MAE: 0.31278 | Trend Arctan: 0.05668 | Season Arctan: 0.04683
-EarlyStopping counter: 6 out of 10
-Updating learning rate to 4.304672100000001e-05
-[Epoch 12] TrainLoss: 0.08417 | Val Arctan: 0.07943 | Val MSE: 0.21754 | Val MAE: 0.31311 | Trend Arctan: 0.05670 | Season Arctan: 0.04695
-EarlyStopping counter: 7 out of 10
-Updating learning rate to 3.874204890000001e-05
-[Epoch 13] TrainLoss: 0.08401 | Val Arctan: 0.07949 | Val MSE: 0.21755 | Val MAE: 0.31349 | Trend Arctan: 0.05674 | Season Arctan: 0.04688
-EarlyStopping counter: 8 out of 10
-Updating learning rate to 3.486784401000001e-05
-[Epoch 14] TrainLoss: 0.08383 | Val Arctan: 0.07947 | Val MSE: 0.21853 | Val MAE: 0.31340 | Trend Arctan: 0.05670 | Season Arctan: 0.04686
-EarlyStopping counter: 9 out of 10
-Updating learning rate to 3.138105960900001e-05
-[Epoch 15] TrainLoss: 0.08373 | Val Arctan: 0.07954 | Val MSE: 0.21826 | Val MAE: 0.31369 | Trend Arctan: 0.05689 | Season Arctan: 0.04691
-EarlyStopping counter: 10 out of 10
-[Diagnostics] Saved 15 epoch records to diagnostics/ETTh2_ArctanLoss_b0.5_h96.json
-scheduling xPatch: 100%|██████████| 1/1 [01:55<00:00, 115.23s/it]scheduling xPatch: 100%|██████████| 1/1 [01:55<00:00, 115.24s/it]
-collecting xPatch:   0%|          | 0/1 [00:00<?, ?it/s]collecting xPatch: 100%|██████████| 1/1 [00:00<00:00, 36792.14it/s]collecting xPatch: 100%|██████████| 1/1 [00:00<00:00, 2529.74it/s] 
-2026-11-14 12:44:08 [INFO] ts_benchmark.recording(103): loading log file /nfs/speed-scratch/j_elbeti/projects/DBLoss/result/result/sensitivity/ETTh2/Arctan_baseline_h96/xPatch.1794678248.speed-17.encs.concordia.ca.4036319.csv.tar.gz

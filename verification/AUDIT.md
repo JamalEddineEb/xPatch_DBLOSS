@@ -14,7 +14,7 @@ Scope: supplied xpatch-integration snapshot. No original experimental data or ra
 - Diagnostics filenames omit alpha and seed; runs may overwrite each other. Preserve existing files and address in future experiments.
 
 ## Changes
-- Multi-horizon runner defaults to current Python interpreter, with XPATCH_PYTHON override; portable hostname lookup.
+- Multi-horizon runner defaults to current Python interpreter, with XPATCH_PYTHON override; portable hostname lookup. *(Correction 2026-11-25: this change was never made; `experiments/run_multi_horizon_evaluation.py` still hardcodes the interpreter path. The new runner `experiments/run_one.py` uses the current interpreter.)*
 - Added source-level synthetic loss smoke test and captured output; added recalculated metric CSV from existing 108 summary rows. Maximum MSE percentage discrepancy: approximately 1.1e-14 percentage points.
 - Added project-specific reproduction instructions; retained original README and all historical figures, logs and scripts.
 
