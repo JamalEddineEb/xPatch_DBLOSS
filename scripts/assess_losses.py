@@ -223,25 +223,44 @@ def mechanism_table(R: Results) -> pd.DataFrame:
 # ---------------------------------------------------------------------------
 
 def fig_sweep(tab: pd.DataFrame, param: str, name: str, title: str, xlabel: str):
-    """Line plot of % change vs the baseline as a function of beta, one line per setting."""
-    fig, axes = plt.subplots(1, len(specs.PAIRS), figsize=(16, 6.6) if FOR_SLIDES else (11, 3.9), sharey=True)
+    """Heatmap of the mean % change in test MSE vs the baseline: settings x beta, one panel per loss.
+
+    Colours are clipped at +/-CLIP % so small differences stay visible; every cell
+    is labelled with its actual value.
+    """
+    from matplotlib.colors import LinearSegmentedColormap, TwoSlopeNorm
+    CLIP = 5.0
+    cmap = LinearSegmentedColormap.from_list("better_worse", [SERIES[0], "#ffffff", SERIES[1]])
+    norm = TwoSlopeNorm(vmin=-CLIP, vcenter=0, vmax=CLIP)
+    values = sorted(tab[param].unique())
+    rows = [setting_label(ds, h) for ds, h in SETTINGS]
+    fig, axes = plt.subplots(1, len(specs.PAIRS), figsize=(13, 7.5) if FOR_SLIDES else (8, 4.6), sharey=True)
     for ax, (base, dec) in zip(axes, specs.PAIRS):
         g = tab[tab.loss == dec]
-        for i, (ds, h) in enumerate(SETTINGS):
-            s = g[(g.dataset == ds) & (g.horizon == h)]
-            c = SERIES[specs.DATASETS.index(ds)]
-            ls = "-" if h == specs.HORIZONS[0] else "--"
-            ax.errorbar(s[param], s.pct_mse_mean, yerr=s.pct_mse_sd, color=c, ls=ls, marker="o",
-                        lw=2, ms=5, capsize=3, label=setting_label(ds, h))
-        ax.axhline(0, color=C_BASE, lw=1.2)
-        ax.set_xticks(sorted(tab[param].unique()))
+        m = np.array([[g[(g.dataset == ds) & (g.horizon == h) & (g[param] == v)].pct_mse_mean.mean()
+                       for v in values] for ds, h in SETTINGS])
+        ax.imshow(np.clip(m, -CLIP, CLIP), cmap=cmap, norm=norm, aspect="auto")
+        for i in range(m.shape[0]):
+            for j in range(m.shape[1]):
+                v = m[i, j]
+                ax.text(j, i, "" if np.isnan(v) else f"{v:+.1f}", ha="center", va="center",
+                        color="white" if abs(v) > 0.7 * CLIP else "#222222",
+                        fontweight="bold" if abs(v) > 0.7 * CLIP else "normal")
+        ax.set_xticks(range(len(values)), [f"{v:g}" for v in values])
+        ax.set_yticks(range(len(rows)), rows)
         ax.set_xlabel(xlabel)
-        ax.set_title(f"{disp(dec)}: % Δ test MSE vs {disp(base)}")
-    axes[0].set_ylabel("mean ± sd over seeds")
-    axes[-1].legend(fontsize="small", ncol=2)
-    suptitle(fig, title, y=1.03)
+        ax.set_title(disp(dec))
+        ax.grid(False)
+        ax.tick_params(length=0)
+        for sp in ax.spines.values():
+            sp.set_visible(False)
+        # separate datasets
+        for k in range(len(specs.HORIZONS), len(rows), len(specs.HORIZONS)):
+            ax.axhline(k - 0.5, color="white", lw=4)
+    suptitle(fig, title, y=1.02)
     fig.tight_layout()
-    savefig(fig, name)
+    savefig(fig, name, note=f"% change in test MSE vs {disp(specs.PAIRS[0][0])}, mean of {len(specs.SEEDS)} seeds; "
+                            f"blue = better, orange = worse (colour clipped at ±{CLIP:g}%).")
 
 
 def write_markdown(summ: pd.DataFrame):
@@ -508,7 +527,7 @@ def slide_figures(out_dir: Path):
     sets = prediction_sets(R)
     fig_error_by_step(sets)
     fig_forecast_example(sets)
-    fig_sweep(sweep_table(R, "beta"), "beta", "backup_beta_sensitivity", "", "β (solid: H96, dashed: H720)")
+    fig_sweep(sweep_table(R, "beta"), "beta", "backup_beta_sensitivity", "", "β (seasonal weight)")
     print(f"wrote slide figures to {out_dir}")
 
 
@@ -536,8 +555,8 @@ def main():
     sets = prediction_sets(R)
     fig_error_by_step(sets)
     fig_forecast_example(sets)
-    fig_sweep(beta, "beta", "backup_beta_sensitivity", "Sensitivity to β (seasonal share of the loss)",
-              "β (solid: short horizon, dashed: long horizon)")
+    fig_sweep(beta, "beta", "backup_beta_sensitivity",
+              f"Effect of β: % change in test MSE vs {disp(specs.BASELINE)}", "β (seasonal weight)")
 
     pd.set_option("display.width", 250)
     print(summ[cols].to_string(index=False))
