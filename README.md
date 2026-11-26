@@ -50,8 +50,10 @@ Test error with β = 0.5 (no tuning), mean over seeds 2021, 2022, 2023. Δ is th
   arctan horizon weighting to DBLoss does not change accuracy.
 - On ETTh1 at H = 96, lower MSE comes with higher MAE: the seasonal term
   penalises squared error, while ArctanLoss penalises absolute error.
-- On ETTh1 at H = 96, the MSE gain comes from the later forecast steps; the
-  first steps are slightly worse (see `result_error_by_forecast_step`).
+- On ETTh2 at H = 720 with β selected on validation (0.8), where the
+  decomposed losses gain most (about 4.5% lower MSE), the gain comes from the
+  later forecast steps and grows along the horizon (about 5% lower MSE over steps
+  481–720); the first 48 steps are 4–5% worse (see `result_error_by_forecast_step`).
 - β matters: a poor choice costs up to 15% (β = 0.2 on ETTh2, H = 720) or more
   (β = 0.8 on Exchange, H = 96). The best β differs between datasets, and β
   chosen on the validation set beats β = 0.5 in only 9 of 16 settings.

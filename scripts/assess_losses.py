@@ -347,13 +347,21 @@ def load_predictions(path: Path, horizon: int):
     return dec(df.actual_data.iloc[0]), dec(df.inference_data.iloc[0])
 
 
+def check_pred_beta(df: pd.DataFrame):
+    """Warn if specs.PRED_BETA is not the validation-selected beta of the saved-forecast setting and seed."""
+    g = df[(df.dataset == specs.PRED_DATASET) & (df.horizon == specs.PRED_HORIZON) & (df.seed == specs.PRED_SEED)]
+    for r in g.itertuples():
+        if pd.notna(r.selected_beta) and not np.isclose(r.selected_beta, specs.PRED_BETA):
+            print(f"  WARNING: {r.decomposed} selected beta {r.selected_beta:g} != specs.PRED_BETA {specs.PRED_BETA:g}")
+
+
 def prediction_sets(R: Results):
     """{horizon: (actual, {loss: pred})} for the saved-forecast runs, channels standardized."""
     out = {}
-    for h in specs.HORIZONS:
+    for h in [specs.PRED_HORIZON]:
         preds, act = {}, None
         for loss in [specs.BASELINE] + specs.DECOMPOSED_LOSSES:
-            beta = None if loss == specs.BASELINE else specs.DEFAULT_BETA
+            beta = None if loss == specs.BASELINE else specs.PRED_BETA
             p = R.archive(Run(specs.PRED_DATASET, h, loss, beta, seed=specs.PRED_SEED, need_predictions=True))
             if p is None:
                 continue
@@ -376,7 +384,7 @@ def fig_error_by_step(sets):
     if not sets:
         print("  [error-by-step] saved forecasts not available yet - skipped")
         return
-    fig, axes = plt.subplots(1, len(sets), figsize=(8 * len(sets), 6.6) if FOR_SLIDES else (5.6 * len(sets), 3.8))
+    fig, axes = plt.subplots(1, len(sets), figsize=(16, 6.6) if FOR_SLIDES else (8, 3.8))
     axes = np.atleast_1d(axes)
     rows = []
     for ax, (h, (act, preds)) in zip(axes, sets.items()):
@@ -394,19 +402,19 @@ def fig_error_by_step(sets):
     fig.tight_layout()
     pd.DataFrame(rows).to_csv(TAB_DIR / "error_by_step.csv", index=False)
     savefig(fig, "result_error_by_forecast_step",
-            f"One seed ({specs.PRED_SEED}); β = {specs.DEFAULT_BETA}. Errors on standardized data, "
+            f"One seed ({specs.PRED_SEED}); β = {specs.PRED_BETA} (selected on validation). Errors on standardized data, "
             "averaged over all test windows and channels.")
 
 
 def fig_forecast_example(sets):
     """Plot one test window (median baseline difficulty) with ground truth and the three forecasts."""
-    h = specs.HORIZONS[0]
+    h = specs.PRED_HORIZON
     if h not in sets:
         print("  [forecast example] saved forecasts not available yet - skipped")
         return
     act, preds = sets[h]
     ch = act.shape[-1] - 1                                   # target channel (OT)
-    L = 2 * h
+    L = specs.arch_params(specs.PRED_DATASET, h)["seq_len"]   # the model's own look-back window
     base_err = ((preds[specs.BASELINE][..., ch] - act[..., ch]) ** 2).mean(1)
     valid = np.arange(L, len(base_err))
     k = int(valid[np.argsort(base_err[valid])[len(valid) // 2]])   # median-difficulty window
@@ -422,10 +430,12 @@ def fig_forecast_example(sets):
     ax.set_xlabel("time step (0 = forecast start)")
     ax.set_ylabel("OT (standardized)")
     ax.set_title(f"{specs.PRED_DATASET} H = {h}: one test window (median difficulty for {disp(specs.BASELINE)})")
+    lo, hi = ax.get_ylim()
+    ax.set_ylim(lo, hi + 0.3 * (hi - lo))                   # headroom so the legend does not cover the data
     ax.legend(fontsize="small", ncol=3, loc="upper left")
     savefig(fig, "result_forecast_example",
             f"Window {k} of {len(base_err)}, chosen by rule (median baseline error), not by hand. "
-            f"Seed {specs.PRED_SEED}, β = {specs.DEFAULT_BETA}.")
+            f"Seed {specs.PRED_SEED}, β = {specs.PRED_BETA} (selected on validation).")
 
 
 README_START, README_END = "<!-- RESULTS:START -->", "<!-- RESULTS:END -->"
@@ -550,6 +560,7 @@ def main():
     cols = write_markdown(summ)
     write_readme_table(df, summ)
     reproduction_table(df)
+    check_pred_beta(df)
 
     fig_headline(df)
     sets = prediction_sets(R)

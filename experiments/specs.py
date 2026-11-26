@@ -117,16 +117,19 @@ def assessment_runs() -> List[Run]:
     return runs
 
 
-# Forecasts are saved for one dataset / seed only (for the per-step error and
+# Forecasts are saved for one setting / seed only (for the per-step error and
 # forecast-example figures); training is deterministic, so metrics match the main runs.
-PRED_DATASET, PRED_SEED = "ETTh1", 2021
+# The setting is the one where the decomposed losses gain most (ETTh2, H = 720, with
+# validation-selected beta). PRED_BETA is the beta selected on validation MSE for
+# seed PRED_SEED (for both decomposed losses); assess_losses.py checks this.
+PRED_DATASET, PRED_HORIZON, PRED_SEED, PRED_BETA = "ETTh2", 720, 2021, 0.8
 
 
 def prediction_runs() -> List[Run]:
-    """Runs that also save forecasts (one dataset, one seed) for the per-step and example figures."""
-    return [Run(PRED_DATASET, h, loss, None if loss == BASELINE else DEFAULT_BETA, seed=PRED_SEED,
+    """Runs that also save forecasts (one setting, one seed) for the per-step and example figures."""
+    return [Run(PRED_DATASET, PRED_HORIZON, loss, None if loss == BASELINE else PRED_BETA, seed=PRED_SEED,
                 need_predictions=True)
-            for h in HORIZONS for loss in [BASELINE] + DECOMPOSED_LOSSES]
+            for loss in [BASELINE] + DECOMPOSED_LOSSES]
 
 
 def all_runs() -> List[Run]:
