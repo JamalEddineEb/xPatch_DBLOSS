@@ -559,8 +559,8 @@ class DeepForecastingModelBase(ModelBase):
                     f"Season Arctan: {diag['val_season_arctan']:.5f}"
                 )
 
-                # Consistent early stopping: ALWAYS monitor fixed val_global_arctan on final output
-                improved = self.early_stopping(diag["val_global_arctan"], self.model)
+                # Early stopping and checkpoint selection on the model's own loss, on the validation set.
+                improved = self.early_stopping(diag["val_loss"], self.model)
                 if improved:
                     self.check_point = self.save_checkpoint(self.model)
                 if self.early_stopping.early_stop:

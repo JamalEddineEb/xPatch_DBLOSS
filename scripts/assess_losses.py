@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Assess DBLoss and ArctanDecompLoss from results/index.csv (design: experiments/specs.py).
+"""Assess DBLoss and ArctanDBLoss from results/index.csv (design: experiments/specs.py).
 
     python scripts/index_results.py && python scripts/assess_losses.py
+    python scripts/assess_losses.py --slides DIR    # slide-size versions of the figures only
 
 Outputs (all numbers come from the index; nothing is typed in):
   results/assessment_summary.md            main table, ready to paste
@@ -59,10 +60,20 @@ def setting_label(ds, h):
     return f"{ds} H{h}"
 
 
+# Set by --slides: larger text, no figure titles or footnotes (the slide carries them).
+FOR_SLIDES = False
+
+
+def suptitle(fig, text, y=1.02):
+    """Figure title, left out in slide versions."""
+    if not FOR_SLIDES:
+        fig.suptitle(text, y=y)
+
+
 def savefig(fig, name, note=None):
     """Save `fig` as PNG and PDF under figures/, with an optional footnote."""
-    if note:
-        fig.text(0.01, -0.02, note, fontsize=8, color=INK2, ha="left", va="top")
+    if note and not FOR_SLIDES:
+        fig.text(0.01, -0.02, note, fontsize="small", color=INK2, ha="left", va="top")
     FIG_DIR.mkdir(parents=True, exist_ok=True)
     for ext in ("png", "pdf"):
         fig.savefig(FIG_DIR / f"{name}.{ext}")
@@ -213,7 +224,7 @@ def mechanism_table(R: Results) -> pd.DataFrame:
 
 def fig_sweep(tab: pd.DataFrame, param: str, name: str, title: str, xlabel: str):
     """Line plot of % change vs the baseline as a function of beta, one line per setting."""
-    fig, axes = plt.subplots(1, len(specs.PAIRS), figsize=(11, 3.9), sharey=True)
+    fig, axes = plt.subplots(1, len(specs.PAIRS), figsize=(16, 6.6) if FOR_SLIDES else (11, 3.9), sharey=True)
     for ax, (base, dec) in zip(axes, specs.PAIRS):
         g = tab[tab.loss == dec]
         for i, (ds, h) in enumerate(SETTINGS):
@@ -227,8 +238,8 @@ def fig_sweep(tab: pd.DataFrame, param: str, name: str, title: str, xlabel: str)
         ax.set_xlabel(xlabel)
         ax.set_title(f"{disp(dec)}: % Δ test MSE vs {disp(base)}")
     axes[0].set_ylabel("mean ± sd over seeds")
-    axes[-1].legend(fontsize=7.5, ncol=2)
-    fig.suptitle(title, y=1.03)
+    axes[-1].legend(fontsize="small", ncol=2)
+    suptitle(fig, title, y=1.03)
     fig.tight_layout()
     savefig(fig, name)
 
@@ -261,7 +272,8 @@ LOSS_COLOR = {"DBLoss": "#f47230", "ArctanDBLoss": "#257de0", "ArctanLoss": "#66
 def fig_headline(df: pd.DataFrame):
     """% change in test MSE and MAE vs ArctanLoss, beta = 0.5, mean and min-max over seeds."""
     labels = [setting_label(*s) for s in SETTINGS]
-    fig, axes = plt.subplots(1, 2, figsize=(11, 0.55 * len(SETTINGS) + 1.6), sharey=True)
+    fig, axes = plt.subplots(1, 2, figsize=(16, 7.4) if FOR_SLIDES
+                             else (11, 0.55 * len(SETTINGS) + 1.6), sharey=True)
     for ax, metric in zip(axes, ["mse", "mae"]):
         lim = 0.0
         for j, dec in enumerate(specs.DECOMPOSED_LOSSES):
@@ -275,17 +287,21 @@ def fig_headline(df: pd.DataFrame):
                 ax.plot(v.mean(), i + off, "o", color=LOSS_COLOR[dec], ms=8, mec="white",
                         label=disp(dec) if i == 0 else None)
                 ax.annotate(f"{v.mean():+.1f}%", (v.max(), i + off), xytext=(5, 0), textcoords="offset points",
-                            ha="left", va="center", fontsize=7.5, color="#191919")
+                            ha="left", va="center", fontsize="small", color="#191919")
                 lim = max(lim, v.abs().max())
         ax.axvline(0, color=C_BASE, lw=1.2)
         ax.set_xlim(-lim * 1.3 - 0.2, lim * 1.5 + 0.6)
         ax.set_yticks(range(len(SETTINGS)), labels)
         ax.grid(axis="y", visible=False)
         ax.set_title(f"Test {metric.upper()}")
-        ax.set_xlabel(f"% change vs {disp(specs.BASELINE)}  (left = better)")
+        ax.set_xlabel("% change (left = better)" if FOR_SLIDES else f"% change vs {specs.BASELINE} (left = better)")
     axes[0].invert_yaxis()   # shared y-axis: invert once
-    axes[0].legend(loc="lower left", fontsize=8.5)
-    fig.suptitle(f"Replacing xPatch's loss: change in test error (β = {specs.DEFAULT_BETA}, no tuning)", y=1.02)
+    if FOR_SLIDES:
+        h, l = axes[0].get_legend_handles_labels()
+        fig.legend(h, l, loc="upper center", ncol=len(l), bbox_to_anchor=(0.5, 1.06), fontsize="medium")
+    else:
+        axes[0].legend(loc="lower left", fontsize="medium")
+    suptitle(fig, f"Replacing xPatch's loss: change in test error (β = {specs.DEFAULT_BETA}, no tuning)")
     fig.tight_layout()
     savefig(fig, "result_change_vs_xpatch_loss",
             f"Dot: mean of {len(specs.SEEDS)} seeds; line: range across seeds. α = {specs.ALPHA}.")
@@ -341,7 +357,7 @@ def fig_error_by_step(sets):
     if not sets:
         print("  [error-by-step] saved forecasts not available yet - skipped")
         return
-    fig, axes = plt.subplots(1, len(sets), figsize=(5.6 * len(sets), 3.8))
+    fig, axes = plt.subplots(1, len(sets), figsize=(8 * len(sets), 6.6) if FOR_SLIDES else (5.6 * len(sets), 3.8))
     axes = np.atleast_1d(axes)
     rows = []
     for ax, (h, (act, preds)) in zip(axes, sets.items()):
@@ -354,8 +370,8 @@ def fig_error_by_step(sets):
         ax.set_title(f"{specs.PRED_DATASET}, H = {h}")
         ax.set_xlabel("forecast step")
         ax.set_ylabel("test MSE at that step")
-    axes[0].legend(fontsize=8.5)
-    fig.suptitle("Where along the forecast does the error change?", y=1.03)
+    axes[0].legend(fontsize="medium")
+    suptitle(fig, "Where along the forecast does the error change?", y=1.03)
     fig.tight_layout()
     pd.DataFrame(rows).to_csv(TAB_DIR / "error_by_step.csv", index=False)
     savefig(fig, "result_error_by_forecast_step",
@@ -376,7 +392,7 @@ def fig_forecast_example(sets):
     valid = np.arange(L, len(base_err))
     k = int(valid[np.argsort(base_err[valid])[len(valid) // 2]])   # median-difficulty window
     look = act[k - L:k, 0, ch]                               # stride-1 windows: first step of earlier windows
-    fig, ax = plt.subplots(figsize=(10, 3.6))
+    fig, ax = plt.subplots(figsize=(16, 6.6) if FOR_SLIDES else (10, 3.6))
     ax.plot(np.arange(-L, 0), look, color="#aaaaaa", lw=1.4, label="history")
     ax.plot(np.arange(h), act[k, :, ch], color="#191919", lw=1.8, ls="--", label="ground truth")
     for loss in [specs.BASELINE] + specs.DECOMPOSED_LOSSES:
@@ -387,7 +403,7 @@ def fig_forecast_example(sets):
     ax.set_xlabel("time step (0 = forecast start)")
     ax.set_ylabel("OT (standardized)")
     ax.set_title(f"{specs.PRED_DATASET} H = {h}: one test window (median difficulty for {disp(specs.BASELINE)})")
-    ax.legend(fontsize=8, ncol=3, loc="upper left")
+    ax.legend(fontsize="small", ncol=3, loc="upper left")
     savefig(fig, "result_forecast_example",
             f"Window {k} of {len(base_err)}, chosen by rule (median baseline error), not by hand. "
             f"Seed {specs.PRED_SEED}, β = {specs.DEFAULT_BETA}.")
@@ -479,8 +495,27 @@ def write_readme_table(df: pd.DataFrame, summ: pd.DataFrame):
     print("  updated the results table in README.md")
 
 
+def slide_figures(out_dir: Path):
+    """Re-render the figures for presentation slides: larger text, no figure titles or footnotes."""
+    global FIG_DIR, FOR_SLIDES
+    FIG_DIR, FOR_SLIDES = out_dir, True
+    plt.rcParams.update({"font.size": 20, "axes.titlesize": 22, "axes.labelsize": 20,
+                         "xtick.labelsize": 18, "ytick.labelsize": 18, "legend.fontsize": 18,
+                         "lines.markersize": 9})
+    R = Results()
+    df = collect(R)
+    fig_headline(df)
+    sets = prediction_sets(R)
+    fig_error_by_step(sets)
+    fig_forecast_example(sets)
+    fig_sweep(sweep_table(R, "beta"), "beta", "backup_beta_sensitivity", "", "β (solid: H96, dashed: H720)")
+    print(f"wrote slide figures to {out_dir}")
+
+
 def main():
-    """Build all tables and figures."""
+    """Build all tables and figures (or, with --slides DIR, only slide-size figures)."""
+    if len(sys.argv) == 3 and sys.argv[1] == "--slides":
+        return slide_figures(Path(sys.argv[2]))
     R = Results()
     df = collect(R)
     summ = summarize(df)

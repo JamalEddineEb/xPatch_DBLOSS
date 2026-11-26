@@ -31,6 +31,9 @@ HEAD_BYTES = 256 * 1024
 
 # Former names of losses, mapped to their current name.
 LOSS_ALIASES = {"ArctanDBLossV2": "ArctanDBLoss"}
+# Hyper-parameters that some runs were submitted with but that no longer exist
+# (the code ignores them), dropped so those runs match the current design.
+OBSOLETE_HP = ("early_stop_metric",)
 
 
 METRICS = ["mse_norm", "mae_norm", "mse", "mae"]
@@ -56,20 +59,23 @@ def read_archive(path: Path) -> dict:
     loss_as_run = hp.get("loss", "MSE")
     if "loss" in hp:
         hp["loss"] = LOSS_ALIASES.get(hp["loss"], hp["loss"])
+    for k in OBSOLETE_HP:
+        hp.pop(k, None)
     # actual_data is "0" when the run was saved with --save-true-pred False.
     pred_field = rec.get("actual_data", "")
     meta_path = path.parent / "run_meta.json"
     meta = json.loads(meta_path.read_text()) if meta_path.exists() else {}
     # Per-epoch validation metrics, written next to the archive by experiments/run_one.py.
     # The checkpoint used for testing is the (last) epoch with the lowest
-    # val_global_arctan (EarlyStopping in deep_forecasting_model_base.py).
+    # val_loss, the model's own loss on the validation set (EarlyStopping in
+    # deep_forecasting_model_base.py; ties count as improvements).
     val = {}
     diags = sorted((path.parent / "diagnostics").glob("*.json"))
     if diags:
         hist = json.loads(diags[0].read_text())
         if hist:
-            arc = [e["val_global_arctan"] for e in hist]
-            k = max(i for i, v in enumerate(arc) if v == min(arc))
+            vl = [e["val_loss"] for e in hist]
+            k = max(i for i, v in enumerate(vl) if v == min(vl))
             val = {"val_mse_ckpt": hist[k]["val_global_mse"], "val_mae_ckpt": hist[k]["val_global_mae"],
                    "val_season_mae_ckpt": hist[k].get("val_season_mae"),
                    "val_trend_mae_ckpt": hist[k].get("val_trend_mae"),

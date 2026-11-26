@@ -14,11 +14,11 @@ Design
   * beta in {0.2, 0.5, 0.8} for the decomposed losses, selected per seed on
     validation MSE at the checkpoint epoch; beta=0.5 is also reported untuned.
   * 3 seeds per configuration; comparisons are paired by seed.
-  * Checkpoint/early stopping for every loss: validation arctan-weighted MAE
-    (fixed in deep_forecasting_model_base.py, identical for all losses).
+  * Early stopping and checkpoint selection on each model's own loss, on the
+    validation set.
 
 A run is identified by (dataset, horizon, full hyper-parameter dict, seed).
-experiments/run_missing.py runs whatever is not in results/index.csv.
+experiments/run_experiments.py runs whatever is not in results/index.csv.
 """
 
 from dataclasses import dataclass
