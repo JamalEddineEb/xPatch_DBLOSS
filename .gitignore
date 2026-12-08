@@ -13,3 +13,4 @@ logs/
 results/index.csv
 *.local.sbatch
 experiments/submit_missing.py
+report/

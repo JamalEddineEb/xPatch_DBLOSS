@@ -154,6 +154,27 @@ class DBLoss(nn.Module):
         return self.beta * season_loss + (1 - self.beta) * trend_loss
 
 
+class AbsDBLoss(DBLoss):
+    """
+    Control for DBLoss: identical except that the seasonal term uses absolute error
+    (decomposition, no squared error).
+
+        L_S = MAE(S_hat, S)                        seasonal term (absolute error)
+        L_T = MAE(T_hat, T)                        trend term
+        L_T <- L_T * stopgrad(L_S / L_T)           rescale trend to seasonal magnitude
+        L   = beta * L_S + (1 - beta) * L_T
+    """
+
+    def forward(self, pred, target):
+        pred_season, pred_trend = self.decomp(pred)
+        target_season, target_trend = self.decomp(target)
+
+        season_loss = self.mae(pred_season, target_season)
+        trend_loss = self.mae(pred_trend, target_trend)
+        trend_loss = trend_loss * (season_loss / (trend_loss + 1e-8)).detach()
+        return self.beta * season_loss + (1 - self.beta) * trend_loss
+
+
 def adjust_learning_rate(optimizer, epoch, args):
     # lr = args.learning_rate * (0.2 ** (epoch // 2))
     if args.lradj == "type1":

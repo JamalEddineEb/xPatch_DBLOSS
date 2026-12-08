@@ -13,6 +13,7 @@ from torch.utils.data import DataLoader
 
 from ts_benchmark.baselines.utils import (
     DECOMP,
+    AbsDBLoss,
     ArctanDBLoss,
     ArctanLoss,
     DBLoss,
@@ -41,8 +42,15 @@ DEFAULT_HYPER_PARAMS = {
     "adj_lr_in_batch": False,
     "parallel_strategy": None,
     "alpha": 0.08,
-    "beta": 0.5
+    "beta": 0.5,
+    # Validation quantity that drives early stopping (patience counter, stop) and checkpoint choice:
+    # "loss" = the training loss itself (TFB default), "mse" / "mae" = error of the whole forecast.
+    # The value of DBLoss-type losses equals their seasonal term alone (the trend term is rescaled to it),
+    # so "loss" ignores the trend for them.
+    "select_on": "loss",
 }
+
+SELECT_KEYS = {"loss": "val_loss", "mse": "val_global_mse", "mae": "val_global_mae"}
 
 
 class Config:
@@ -145,6 +153,8 @@ class DeepForecastingModelBase(ModelBase):
             criterion = DBLoss(loss_alpha, self.config.beta)
         elif self.config.loss == "ArctanDBLoss":
             criterion = ArctanDBLoss(loss_alpha, self.config.beta, self.config.horizon)
+        elif self.config.loss == "AbsDBLoss":
+            criterion = AbsDBLoss(loss_alpha, self.config.beta)
         elif self.config.loss in ["Arctan", "ArctanLoss"]:
             criterion = ArctanLoss(self.config.horizon)
         else:
@@ -559,8 +569,8 @@ class DeepForecastingModelBase(ModelBase):
                     f"Season Arctan: {diag['val_season_arctan']:.5f}"
                 )
 
-                # Early stopping and checkpoint selection on the model's own loss, on the validation set.
-                improved = self.early_stopping(diag["val_loss"], self.model)
+                # Early stopping and checkpoint selection on the validation quantity set by `select_on`.
+                improved = self.early_stopping(diag[SELECT_KEYS[config.select_on]], self.model)
                 if improved:
                     self.check_point = self.save_checkpoint(self.model)
                 if self.early_stopping.early_stop:

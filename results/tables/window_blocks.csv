@@ -1,0 +1,17 @@
+dataset,horizon,candidate,n_windows,channels,block_length,n_blocks,cap_binds,seeds
+ETTh1,96,DBLoss,2785,7,37,76,False,3
+ETTh1,96,AbsDBLoss,2785,7,26,108,False,3
+ETTh1,720,DBLoss,2161,7,216,11,True,3
+ETTh1,720,AbsDBLoss,2161,7,121,18,False,3
+ETTh2,96,DBLoss,2785,7,37,76,False,3
+ETTh2,96,AbsDBLoss,2785,7,217,13,False,3
+ETTh2,720,DBLoss,2161,7,216,11,True,3
+ETTh2,720,AbsDBLoss,2161,7,216,11,True,3
+ETTm1,96,DBLoss,11425,7,770,15,False,3
+ETTm1,96,AbsDBLoss,11425,7,56,205,False,3
+ETTm1,720,DBLoss,10801,7,293,37,False,3
+ETTm1,720,AbsDBLoss,10801,7,246,44,False,3
+Exchange,96,DBLoss,1423,8,37,39,False,3
+Exchange,96,AbsDBLoss,1423,8,58,25,False,3
+Exchange,720,DBLoss,799,8,38,22,False,3
+Exchange,720,AbsDBLoss,799,8,37,22,False,3

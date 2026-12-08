@@ -2,19 +2,19 @@
 
 | dataset | horizon | comparison | seed_noise_pct | selected_pct_mse_mean | selected_pct_mse_sd | selected_seeds_better | selected_verdict | selected_pct_mae_mean | fixed_pct_mse_mean | fixed_seeds_better | fixed_verdict | fixed_pct_mae_mean | selected_betas | val_picked_test_best |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| ETTh1 | 96 | DBLoss vs ArctanLoss (xPatch) | 0.36 | +0.30 | 0.02 | 0/3 | no clear difference | +2.52 | -1.32 | 3/3 | better | +1.29 | 0.2,0.2,0.2 | 0/3 |
-| ETTh1 | 96 | ArctanDBLoss vs ArctanLoss (xPatch) | 0.36 | +0.15 | 0.09 | 0/3 | no clear difference | +2.27 | -1.37 | 3/3 | better | +1.14 | 0.2,0.2,0.2 | 0/3 |
-| ETTh1 | 720 | DBLoss vs ArctanLoss (xPatch) | 0.30 | -2.64 | 0.18 | 3/3 | better | -0.66 | -1.05 | 3/3 | better | +0.39 | 0.8,0.8,0.8 | 3/3 |
-| ETTh1 | 720 | ArctanDBLoss vs ArctanLoss (xPatch) | 0.30 | -2.74 | 0.18 | 3/3 | better | -0.69 | -1.26 | 3/3 | better | +0.16 | 0.8,0.8,0.8 | 2/3 |
-| ETTh2 | 96 | DBLoss vs ArctanLoss (xPatch) | 0.72 | -1.21 | 0.52 | 3/3 | no clear difference | +0.17 | +0.56 | 0/3 | no clear difference | +0.73 | 0.8,0.8,0.8 | 3/3 |
-| ETTh2 | 96 | ArctanDBLoss vs ArctanLoss (xPatch) | 0.72 | -1.28 | 0.58 | 3/3 | no clear difference | +0.11 | +0.06 | 1/3 | no clear difference | +0.44 | 0.8,0.8,0.8 | 3/3 |
-| ETTh2 | 720 | DBLoss vs ArctanLoss (xPatch) | 1.12 | -4.37 | 1.55 | 3/3 | better | -2.56 | -0.34 | 1/3 | no clear difference | -0.67 | 0.8,0.8,0.8 | 3/3 |
-| ETTh2 | 720 | ArctanDBLoss vs ArctanLoss (xPatch) | 1.12 | -4.52 | 1.37 | 3/3 | better | -2.62 | +0.76 | 2/3 | no clear difference | -0.22 | 0.8,0.8,0.8 | 3/3 |
-| ETTm1 | 96 | DBLoss vs ArctanLoss (xPatch) | 0.38 | +1.77 | 1.07 | 0/3 | worse | +3.53 | +1.81 | 0/3 | worse | +4.21 | 0.2,0.2,0.2 | 0/3 |
-| ETTm1 | 96 | ArctanDBLoss vs ArctanLoss (xPatch) | 0.38 | +1.60 | 1.11 | 0/3 | worse | +3.32 | +0.90 | 0/3 | worse | +3.68 | 0.2,0.2,0.2 | 0/3 |
-| ETTm1 | 720 | DBLoss vs ArctanLoss (xPatch) | 1.27 | -1.56 | 1.05 | 3/3 | no clear difference | +0.47 | -3.05 | 3/3 | better | -0.42 | 0.2,0.2,0.2 | 0/3 |
-| ETTm1 | 720 | ArctanDBLoss vs ArctanLoss (xPatch) | 1.27 | -1.01 | 0.28 | 3/3 | no clear difference | +0.87 | -3.11 | 3/3 | better | -0.57 | 0.2,0.2,0.2 | 0/3 |
-| Exchange | 96 | DBLoss vs ArctanLoss (xPatch) | 0.76 | -0.06 | 0.68 | 2/3 | no clear difference | -0.01 | -0.22 | 2/3 | no clear difference | -0.11 | 0.2,0.5,0.2 | 0/3 |
-| Exchange | 96 | ArctanDBLoss vs ArctanLoss (xPatch) | 0.76 | -0.56 | 0.99 | 2/3 | no clear difference | -0.20 | -0.54 | 2/3 | no clear difference | -0.29 | 0.8,0.5,0.2 | 1/3 |
-| Exchange | 720 | DBLoss vs ArctanLoss (xPatch) | 1.92 | -1.93 | 1.42 | 3/3 | no clear difference | -1.07 | -2.88 | 3/3 | no clear difference | -1.53 | 0.2,0.2,0.2 | 0/3 |
-| Exchange | 720 | ArctanDBLoss vs ArctanLoss (xPatch) | 1.92 | -1.91 | 1.43 | 3/3 | no clear difference | -1.04 | -1.64 | 2/3 | no clear difference | -0.82 | 0.2,0.2,0.2 | 1/3 |
+| ETTh1 | 96 | DBLoss vs ArctanLoss (xPatch) | 0.36 | +0.22 | 0.14 | 0/3 | no clear difference | +2.49 | -1.47 | 3/3 | better | +1.28 | 0.2,0.2,0.2 | 0/3 |
+| ETTh1 | 96 | ArctanDBLoss vs ArctanLoss (xPatch) | 0.36 | +0.04 | 0.12 | 1/3 | no clear difference | +2.22 | -1.42 | 3/3 | better | +1.14 | 0.2,0.2,0.2 | 0/3 |
+| ETTh1 | 720 | DBLoss vs ArctanLoss (xPatch) | 0.29 | -2.63 | 0.17 | 3/3 | better | -0.65 | -1.66 | 3/3 | better | +0.02 | 0.8,0.8,0.8 | 3/3 |
+| ETTh1 | 720 | ArctanDBLoss vs ArctanLoss (xPatch) | 0.29 | -2.73 | 0.18 | 3/3 | better | -0.69 | -1.61 | 3/3 | better | +0.04 | 0.8,0.8,0.8 | 3/3 |
+| ETTh2 | 96 | DBLoss vs ArctanLoss (xPatch) | 0.22 | -0.60 | 0.76 | 2/3 | no clear difference | +0.58 | -0.01 | 2/3 | no clear difference | +0.74 | 0.8,0.8,0.8 | 2/3 |
+| ETTh2 | 96 | ArctanDBLoss vs ArctanLoss (xPatch) | 0.22 | -0.75 | 0.27 | 3/3 | better | +0.46 | -0.06 | 2/3 | no clear difference | +0.77 | 0.8,0.8,0.8 | 2/3 |
+| ETTh2 | 720 | DBLoss vs ArctanLoss (xPatch) | 0.32 | -2.48 | 0.66 | 3/3 | better | -1.64 | -2.86 | 3/3 | better | -1.84 | 0.8,0.8,0.8 | 1/3 |
+| ETTh2 | 720 | ArctanDBLoss vs ArctanLoss (xPatch) | 0.32 | -2.60 | 0.57 | 3/3 | better | -1.72 | -2.64 | 3/3 | better | -1.68 | 0.8,0.8,0.8 | 1/3 |
+| ETTm1 | 96 | DBLoss vs ArctanLoss (xPatch) | 0.61 | +2.69 | 0.18 | 0/3 | worse | +4.02 | +1.27 | 0/3 | worse | +3.77 | 0.2,0.2,0.2 | 0/3 |
+| ETTm1 | 96 | ArctanDBLoss vs ArctanLoss (xPatch) | 0.61 | +3.33 | 0.82 | 0/3 | worse | +4.31 | +1.27 | 0/3 | worse | +3.75 | 0.2,0.2,0.2 | 0/3 |
+| ETTm1 | 720 | DBLoss vs ArctanLoss (xPatch) | 2.58 | -0.96 | 0.55 | 3/3 | no clear difference | +1.14 | -1.49 | 2/3 | no clear difference | +0.87 | 0.2,0.2,0.2 | 1/3 |
+| ETTm1 | 720 | ArctanDBLoss vs ArctanLoss (xPatch) | 2.58 | -1.28 | 0.74 | 3/3 | no clear difference | +0.88 | -1.81 | 2/3 | no clear difference | +0.64 | 0.2,0.2,0.2 | 1/3 |
+| Exchange | 96 | DBLoss vs ArctanLoss (xPatch) | 0.76 | +0.22 | 0.38 | 1/3 | no clear difference | +0.12 | -0.40 | 2/3 | no clear difference | -0.13 | 0.2,0.5,0.2 | 0/3 |
+| Exchange | 96 | ArctanDBLoss vs ArctanLoss (xPatch) | 0.76 | -0.56 | 0.99 | 2/3 | no clear difference | -0.20 | -0.67 | 2/3 | no clear difference | -0.35 | 0.8,0.5,0.2 | 1/3 |
+| Exchange | 720 | DBLoss vs ArctanLoss (xPatch) | 1.92 | -0.64 | 0.53 | 3/3 | no clear difference | -0.31 | -1.70 | 3/3 | no clear difference | -0.83 | 0.2,0.2,0.2 | 1/3 |
+| Exchange | 720 | ArctanDBLoss vs ArctanLoss (xPatch) | 1.92 | -0.78 | 0.69 | 3/3 | no clear difference | -0.38 | -1.74 | 3/3 | no clear difference | -0.87 | 0.2,0.2,0.2 | 1/3 |

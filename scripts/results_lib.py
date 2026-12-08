@@ -78,3 +78,31 @@ class Results:
 def pct(new: float, base: float) -> float:
     """Relative change of `new` vs `base`, in percent (negative = lower error)."""
     return (new - base) / base * 100.0
+
+
+ALPHA_TEST = 0.05   # two-sided
+
+
+def paired_test(d) -> dict:
+    """Decision rule for every comparison: two-sided paired t-test on the per-seed % differences d
+    (candidate vs reference, same seed; negative = candidate better), alpha = ALPHA_TEST.
+
+    Returns n, mean, 95% interval of the mean (t-based), t, p and the verdict: 'better' / 'worse' if
+    p < alpha, 'no clear difference' otherwise, 'incomplete (k/n seeds)' if a seed is missing."""
+    from scipy import stats
+    d = np.asarray(d, dtype=float)
+    n_all = len(d)
+    d = d[np.isfinite(d)]
+    n = len(d)
+    out = {"n": n, "mean": np.nan, "ci_lo": np.nan, "ci_hi": np.nan, "t": np.nan, "p": np.nan,
+           "verdict": f"incomplete ({n}/{n_all} seeds)"}
+    if n < 2:
+        return out
+    m, se = d.mean(), d.std(ddof=1) / np.sqrt(n)
+    q = stats.t.ppf(1 - ALPHA_TEST / 2, n - 1)
+    t = m / se if se > 0 else np.sign(m) * np.inf
+    p = 2 * stats.t.sf(abs(t), n - 1) if se > 0 else 0.0
+    out.update(mean=m, ci_lo=m - q * se, ci_hi=m + q * se, t=t, p=p)
+    if n == n_all:
+        out["verdict"] = ("better" if m < 0 else "worse") if p < ALPHA_TEST else "no clear difference"
+    return out

@@ -10,6 +10,7 @@ repeated after an interruption (re-index first: python scripts/index_results.py)
 """
 
 import argparse
+from dataclasses import replace
 import json
 import os
 import queue
@@ -30,7 +31,14 @@ LOG_ROOT = PROJECT_ROOT / "logs"
 
 def missing_runs(R: Results):
     """Runs of the design that are not (fully) available in the index."""
-    return [r for r in specs.all_runs() if R.find(r) is None]
+    todo = {}
+    for r in specs.all_runs():                  # one task per identity, with the strictest requirements
+        if R.find(r) is None:
+            k = r.key()
+            o = todo.get(k)
+            todo[k] = r if o is None else replace(o, need_predictions=o.need_predictions or r.need_predictions,
+                                                   need_validation=o.need_validation or r.need_validation)
+    return list(todo.values())
 
 
 def estimate_minutes(index, run):
@@ -73,7 +81,9 @@ def run_local(task_file: Path, n_tasks: int, gpus, log_dir: Path):
                       f"{'  (see ' + str(log_dir / f'{i}.log') + ')' if rc else ''}", flush=True)
 
     threads = [threading.Thread(target=worker, args=(g,)) for g in gpus]
-    for t in threads:
+    for k, t in enumerate(threads):      # stagger starts: simultaneous CUDA initialisation can fail
+        if k:
+            time.sleep(20)
         t.start()
     for t in threads:
         t.join()
