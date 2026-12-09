@@ -1,16 +1,22 @@
 """Checkpoint selection on a model's own loss vs on validation MSE.
 
 The value of DBLoss (and of AbsDBLoss and ArctanDBLoss) equals its seasonal term alone, because the
-trend term is rescaled to it with a stop-gradient factor. Early stopping on that value ignores the
-trend. The seeds run under both rules (SEEDS_BOTH, the ones run before the switch) give:
+trend term is rescaled to it with a stop-gradient factor. Early stopping on that value, TFB's default,
+ignores the trend. The selection rule does not change training (same seed, same LR schedule), only when
+to stop and which epoch to keep, so the epoch own-loss early stopping would keep can be read off the
+per-epoch validation log of every validation-MSE run, whenever that rule would have stopped within the
+logged epochs (its best epoch followed by `patience` epochs without improvement).
 
-  * gap: how much higher validation MSE is at the epoch kept by the loss itself than at the epoch with
-    the lowest validation MSE, per run (from the per-epoch validation log of the own-loss run);
-  * the change in test MSE vs ArctanLoss under each rule, the baseline selected by the same rule.
+  1. gaps (every configuration): validation MSE at the epoch own-loss selection keeps, relative to the
+     lowest validation MSE of the run, from the validation-MSE runs' logs.
+  2. test cost (specs.SELECTION_CHECK, rerun with own-loss selection): test MSE under each rule, and the
+     change vs ArctanLoss selected by the same rule. The reruns also check the reconstruction: their kept
+     epoch must equal the one read off the validation-MSE run's log.
 
 Outputs:
-  results/tables/selection_rules.csv            every configuration and setting
-  figures/result_selection_exchange_h96.{png,pdf}  validation DBLoss and MSE per epoch (EXAMPLE)
+  results/tables/selection_gaps.csv        per configuration: determinable seeds, gap per seed, mean, max
+  results/tables/selection_test.csv        per SELECTION_CHECK configuration and seed: both rules
+  figures/result_selection_example.{png,pdf}  validation loss and MSE per epoch, largest-gap configuration
 
     python scripts/selection_analysis.py
 """
@@ -23,15 +29,12 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from results_lib import PROJECT_ROOT, Results, pct  # noqa: E402
+from results_lib import PROJECT_ROOT, Results, paired_test, pct  # noqa: E402
 from experiments import specs  # noqa: E402
 from experiments.specs import Run  # noqa: E402
 from window_analysis import _style, _save  # noqa: E402
 
 TAB_DIR = PROJECT_ROOT / "results" / "tables"
-SEEDS_BOTH = [2021, 2022, 2023]       # run under both selection rules
-RULES = {"loss": "own loss", specs.SELECT_ON: "validation MSE"}
-EXAMPLE = ("Exchange", 96, "DBLoss", 0.8)
 C_LOSS, C_MSE = "#f47230", "#257de0"   # checked for CVD separation
 
 
@@ -44,10 +47,18 @@ def history(R: Results, run: Run):
     return json.loads(diags[0].read_text()) if diags else None
 
 
-def kept(hist, key):
-    """Index of the epoch EarlyStopping keeps on `key` (last minimum: ties count as improvements)."""
-    v = [e[key] for e in hist]
-    return max(i for i, x in enumerate(v) if x == min(v))
+def early_stop(values, patience):
+    """Epoch index EarlyStopping keeps on `values` (ties count as improvements, as in
+    ts_benchmark.baselines.utils.EarlyStopping), and whether it would have stopped within the log."""
+    best, kept, count = np.inf, None, 0
+    for i, v in enumerate(values):
+        if v <= best:
+            best, kept, count = v, i, 0
+        else:
+            count += 1
+            if count >= patience:
+                return kept, True
+    return kept, False
 
 
 def configurations():
@@ -58,73 +69,134 @@ def configurations():
     return out
 
 
-def table(R: Results) -> pd.DataFrame:
+def gap_table(R: Results) -> pd.DataFrame:
     rows = []
     for ds in specs.DATASETS:
         for h in specs.HORIZONS:
             for loss, beta in configurations():
-                gaps, change = [], {k: [] for k in RULES}
-                for s in SEEDS_BOTH:
-                    hist = history(R, Run(ds, h, loss, beta, seed=s, select_on="loss"))
-                    if hist is not None:
+                gaps, epochs = {}, {}
+                for s in specs.SEEDS:
+                    hist = history(R, Run(ds, h, loss, beta, seed=s))
+                    if hist is None:
+                        continue
+                    k, stopped = early_stop([e["val_loss"] for e in hist], PATIENCE)
+                    if stopped:
                         m = np.array([e["val_global_mse"] for e in hist])
-                        gaps.append(pct(m[kept(hist, "val_loss")], m.min()))
-                    for rule in RULES:
-                        b = R.mse(Run(ds, h, specs.BASELINE, seed=s, select_on=rule))
-                        v = R.mse(Run(ds, h, loss, beta, seed=s, select_on=rule))
-                        change[rule].append(pct(v, b))
+                        gaps[s] = pct(m[k], m.min())
+                        epochs[s] = (k + 1, int(np.flatnonzero(m == m.min())[-1]) + 1)
                 R.missing = []
-                if len(gaps) < len(SEEDS_BOTH):
-                    continue
+                g = list(gaps.values())
                 rows.append({"dataset": ds, "horizon": h, "loss": loss, "beta": beta,
-                             "gap_pct_per_seed": " ".join(f"{g:.1f}" for g in gaps),
-                             "gap_pct_mean": float(np.mean(gaps)), "gap_pct_max": float(np.max(gaps)),
-                             "pct_mse_own_loss": float(np.mean(change["loss"])),
-                             "pct_mse_val_mse": float(np.mean(change[specs.SELECT_ON]))})
+                             "n_determinable": len(g),
+                             "gap_pct_per_seed": " ".join(f"{s}:{v:.1f}" for s, v in gaps.items()),
+                             "epochs_own_vs_mse": " ".join(f"{s}:{a}/{b}" for s, (a, b) in epochs.items()),
+                             "gap_pct_mean": float(np.mean(g)) if g else np.nan,
+                             "gap_pct_max": float(np.max(g)) if g else np.nan})
     return pd.DataFrame(rows)
 
 
-def figure(R: Results):
-    ds, h, loss, beta = EXAMPLE
+def test_table(R: Results) -> pd.DataFrame:
+    rows = []
+    for ds, h, loss, beta in specs.SELECTION_CHECK:
+        for s in specs.SEEDS:
+            row = {"dataset": ds, "horizon": h, "loss": loss, "beta": beta, "seed": s}
+            for rule, tag in [("loss", "own"), (specs.SELECT_ON, "mse")]:
+                row[f"test_mse_{tag}"] = R.mse(Run(ds, h, loss, beta, seed=s, select_on=rule))
+                row[f"base_mse_{tag}"] = R.mse(Run(ds, h, specs.BASELINE, seed=s, select_on=rule))
+                row[f"pct_vs_base_{tag}"] = pct(row[f"test_mse_{tag}"], row[f"base_mse_{tag}"])
+            row["pct_own_vs_mse"] = pct(row["test_mse_own"], row["test_mse_mse"])
+            # reconstruction check: epoch kept by the own-loss rerun vs the one read off the MSE run's log
+            own = history(R, Run(ds, h, loss, beta, seed=s, select_on="loss"))
+            msel = history(R, Run(ds, h, loss, beta, seed=s))
+            k_own, _ = early_stop([e["val_loss"] for e in own], PATIENCE)
+            k_rec, ok = early_stop([e["val_loss"] for e in msel], PATIENCE)
+            row["epoch_own_rerun"], row["epoch_own_reconstructed"] = k_own + 1, (k_rec + 1) if ok else None
+            # the gap as defined for gap_table (kept epoch vs best epoch of the validation-MSE run), taken from the
+            # rerun so that it exists for every seed, including those the log cannot reconstruct
+            m_msel = np.array([e["val_global_mse"] for e in msel])
+            row["gap_pct_rerun"] = pct(own[k_own]["val_global_mse"], m_msel.min())
+            rows.append(row)
+    R.missing = []
+    return pd.DataFrame(rows)
+
+
+def summarize_test(t: pd.DataFrame) -> pd.DataFrame:
+    out = []
+    for (ds, h, loss, beta), g in t.groupby(["dataset", "horizon", "loss", "beta"], sort=False):
+        r = {"dataset": ds, "horizon": h, "loss": loss, "beta": beta}
+        for col in ["pct_vs_base_own", "pct_vs_base_mse", "pct_own_vs_mse"]:
+            x = paired_test(g[col].values)
+            r.update({f"{col}_mean": x["mean"], f"{col}_ci_lo": x["ci_lo"], f"{col}_ci_hi": x["ci_hi"],
+                      f"{col}_p": x["p"], f"{col}_verdict": x["verdict"]})
+        out.append(r)
+    return pd.DataFrame(out)
+
+
+def figure(R: Results, ds, h, loss, beta):
     plt = _style()
-    fig, axes = plt.subplots(2, len(SEEDS_BOTH), figsize=(3.6 * len(SEEDS_BOTH), 5.2), sharex="col")
-    for j, s in enumerate(SEEDS_BOTH):
+    from matplotlib.ticker import MaxNLocator
+    seeds = specs.SEEDS
+    # both rows as % change from epoch 1; top row on a +-1% scale (shared across seeds), bottom on +10..-20%,
+    # with a dashed line through the kept epoch so its DBLoss minimum and its MSE are read at the same epoch
+    fig, axes = plt.subplots(2, len(seeds), figsize=(3.0 * len(seeds), 5.2), sharex="col", sharey="row")
+    for j, s in enumerate(seeds):
         hist = history(R, Run(ds, h, loss, beta, seed=s, select_on="loss"))
         if hist is None:
-            print(f"  {ds} H{h} seed {s}: validation log missing")
+            print(f"  {ds} H{h} seed {s}: own-loss run missing")
             continue
         ep = np.arange(1, len(hist) + 1)
-        k_loss, k_mse = kept(hist, "val_loss"), kept(hist, "val_global_mse")
-        for i, (key, name) in enumerate([("val_loss", f"validation {loss}"), ("val_global_mse", "validation MSE")]):
+        k_loss, _ = early_stop([e["val_loss"] for e in hist], PATIENCE)
+        m = np.array([e["val_global_mse"] for e in hist])
+        k_mse = int(np.flatnonzero(m == m.min())[-1])
+        for i, key in enumerate(["val_loss", "val_global_mse"]):
             ax = axes[i, j]
-            y = np.array([e[key] for e in hist])
+            raw = np.array([e[key] for e in hist])
+            y = 100 * (raw / raw[0] - 1)
+            ax.axhline(0, color="#bbbbbb", lw=0.8, zorder=0)
+            ax.axvline(ep[k_loss], color=C_LOSS, lw=1.4, ls="--", zorder=2)
             ax.plot(ep, y, color="#7f7f7f", lw=1.5, zorder=1)
             ax.plot(ep[k_loss], y[k_loss], "o", ms=9, color=C_LOSS, mec="white", zorder=3,
-                    label=f"kept by {loss}")
-            ax.plot(ep[k_mse], y[k_mse], "s", ms=8, mfc="none", mec=C_MSE, mew=2, zorder=4,
-                    label="kept by validation MSE")
-            if j == 0:
-                ax.set_ylabel(name)
+                    label="epoch kept by early stopping")
+            if i == 1:
+                ax.plot(ep[k_mse], y[k_mse], "s", ms=8, mfc="none", mec=C_MSE, mew=2, zorder=4,
+                        label="lowest validation MSE")
             if i == 0:
                 ax.set_title(f"seed {s}")
         axes[1, j].set_xlabel("epoch")
-    axes[0, 0].legend(fontsize="small", loc="upper right")
-    fig.suptitle(f"{ds} H = {h}, {loss} β = {beta:g}: what each selection rule keeps", y=1.0)
+        axes[1, j].xaxis.set_major_locator(MaxNLocator(integer=True))
+    axes[0, 0].set_ylabel(f"validation {loss}, % change\n(scale ±1%)")
+    axes[1, 0].set_ylabel("validation MSE, % change\n(scale +10% to −20%)")
+    axes[0, 0].set_ylim(-1, 1)
+    axes[1, 0].set_ylim(-20, 10)
+    axes[1, 0].legend(fontsize="small", loc="lower left")
+    fig.suptitle(f"{ds} H = {h}, {loss} β = {beta:g}, early-stopped on its own loss", y=1.0)
     fig.tight_layout()
-    _save(fig, "result_selection_exchange_h96",
-          f"Run early-stopped on its own loss (patience 10). Circle: epoch kept by {loss}; square: epoch with the "
-          f"lowest validation MSE.")
+    _save(fig, "result_selection_example",
+          f"Both rows: % change from epoch 1. Circle and dashed line: epoch kept by early stopping on {loss} "
+          f"(patience {PATIENCE}); square: epoch with the lowest validation MSE in the same run.")
     plt.close(fig)
+
+
+PATIENCE = 10   # TFB's xPatch default, used by every run of the design
 
 
 def main():
     R = Results()
-    t = table(R)
     TAB_DIR.mkdir(parents=True, exist_ok=True)
-    t.to_csv(TAB_DIR / "selection_rules.csv", index=False)
-    figure(R)
-    with pd.option_context("display.width", 200, "display.max_rows", 200):
-        print(t.sort_values("gap_pct_mean", ascending=False).round(2).to_string(index=False))
+    g = gap_table(R)
+    g.to_csv(TAB_DIR / "selection_gaps.csv", index=False)
+    t = test_table(R)
+    t.to_csv(TAB_DIR / "selection_test.csv", index=False)
+    st = summarize_test(t)
+    st.to_csv(TAB_DIR / "selection_test_summary.csv", index=False)
+    checked = g.merge(pd.DataFrame(specs.SELECTION_CHECK, columns=["dataset", "horizon", "loss", "beta"]))
+    worst = checked.sort_values("gap_pct_mean", ascending=False).iloc[0]   # rerun with own-loss selection
+    figure(R, worst.dataset, int(worst.horizon), worst.loss, float(worst.beta))
+    with pd.option_context("display.width", 220, "display.max_rows", 200):
+        print(g.sort_values("gap_pct_mean", ascending=False).head(20).round(2).to_string(index=False))
+        print(t[["dataset", "horizon", "loss", "seed", "epoch_own_rerun", "epoch_own_reconstructed", "gap_pct_rerun",
+                 "pct_vs_base_own", "pct_vs_base_mse", "pct_own_vs_mse"]].round(2).to_string(index=False))
+        print(st.round(3).to_string(index=False))
 
 
 if __name__ == "__main__":

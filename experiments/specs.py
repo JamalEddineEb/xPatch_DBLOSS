@@ -8,14 +8,14 @@ Datasets are a compute-limited subset of the proposal's list (ETTm2, Weather and
 Electricity take 15 min to hours per run).
 
 Design
-  * Model alpha fixed at 0.08 (xPatch's own decomposition reads `alpha`). The
-    loss decomposition's alpha is 0.08 too, except in the alpha experiment, which
-    changes only `loss_alpha` (model untouched).
+  * xPatch exactly as TFB configures it (TFB_XPATCH, arch_params): alpha 0.3, the
+    lookback and LR schedule of TFB's xPatch scripts, batch 64, lr 1e-4. The loss
+    decomposition uses the model's alpha.
   * beta in {0.2, 0.5, 0.8} for the decomposed losses, selected per seed on
     validation MSE at the checkpoint epoch; beta=0.5 is also reported untuned.
-  * 3 seeds per configuration; comparisons are paired by seed.
-  * Early stopping and checkpoint selection on each model's own loss, on the
-    validation set.
+  * 5 seeds per configuration; comparisons are paired by seed.
+  * Early stopping and checkpoint selection on validation MSE for every loss
+    (SELECT_ON), the one departure from TFB, which uses each model's own loss.
 
 A run is identified by (dataset, horizon, full hyper-parameter dict, seed).
 experiments/run_experiments.py runs whatever is not in results/index.csv.
@@ -28,7 +28,7 @@ import json
 DATASETS = ["ETTh1", "ETTh2", "ETTm1", "Exchange"]
 HORIZONS = [96, 720]
 SEEDS = [2021, 2022, 2023, 2024, 2025]
-ALPHA = 0.08
+ALPHA = 0.3   # xPatch's EMA smoothing factor (TFB's xPatch scripts, xPatch paper); the loss uses it too
 BETAS = [0.2, 0.5, 0.8]
 DEFAULT_BETA = 0.5
 # Validation quantity for early stopping and checkpoint choice, the same for every loss ("loss" = each
@@ -47,18 +47,25 @@ DECOMPOSED = set(DECOMPOSED_LOSSES)
 
 
 
+# xPatch as configured by TFB itself (decisionintelligence/TFB, scripts/multivariate_forecast/
+# <dataset>_script/xPatch.sh): (seq_len, lradj) per setting; every script also sets alpha 0.3, beta 0.3
+# (DEMA only, unused with EMA), batch_size 64, lr 1e-4, norm true. Epochs (100), patience (10), Adam,
+# patch 16 / stride 8, EMA, RevIN and the arctan-weighted MAE are TFB's xPatch defaults, as here.
+TFB_XPATCH = {
+    ("ETTh1", 96): (512, "type3"), ("ETTh1", 720): (336, "sigmoid"),
+    ("ETTh2", 96): (512, "type3"), ("ETTh2", 720): (512, "sigmoid"),
+    ("ETTm1", 96): (512, "sigmoid"), ("ETTm1", 720): (512, "sigmoid"),
+    ("Exchange", 96): (96, "type3"), ("Exchange", 720): (96, "type3"),
+}
+MODEL_BETA = 0.3      # TFB's xPatch scripts; overwritten by the loss's beta for decomposed losses
+SETUP = "tfbxp"       # result/runs/<SETUP>/...: keeps these runs apart from the earlier alpha=0.08 study
+
+
 def arch_params(dataset: str, horizon: int) -> Dict:
-    """Architecture/optimiser settings, identical to the historical xPatch runners."""
-    if dataset == "ILI":
-        return {"batch_size": 64, "lr": 0.001 if horizon == 24 else 0.0001, "norm": True, "seq_len": 104}
-    if dataset == "Exchange":
-        return {"batch_size": 64, "lr": 0.0001, "norm": True, "seq_len": 96}
-    if horizon == 96:
-        return {"d_ff": 2048, "d_model": 512, "e_layers": 1, "factor": 3, "n_headers": 2,
-                "norm": True, "seq_len": 96}
-    if horizon == 192:
-        return {"d_ff": 512, "d_model": 128, "norm": True, "seq_len": 512}
-    return {"batch_size": 64, "d_ff": 512, "d_model": 128, "lr": 0.0001, "norm": True, "seq_len": 512}
+    """xPatch settings from TFB's own xPatch run scripts (see TFB_XPATCH)."""
+    seq_len, lradj = TFB_XPATCH[(dataset, horizon)]
+    return {"alpha": ALPHA, "batch_size": 64, "beta": MODEL_BETA, "lr": 0.0001, "lradj": lradj,
+            "norm": True, "seq_len": seq_len}
 
 
 @dataclass(frozen=True)
@@ -69,7 +76,7 @@ class Run:
     loss: str
     beta: Optional[float] = None      # only for decomposed losses
     seed: int = 2021
-    loss_alpha: Optional[float] = None  # None = same as the model's alpha (0.08)
+    loss_alpha: Optional[float] = None  # None = same as the model's alpha (ALPHA)
     need_predictions: bool = True     # every run saves its forecasts (window and band analyses)
     need_validation: bool = False     # needs per-epoch validation metrics (for beta selection)
     select_on: str = SELECT_ON
@@ -79,7 +86,6 @@ class Run:
         d = {"dataset": self.dataset, "horizon": self.horizon, "loss": self.loss}
         d.update(arch_params(self.dataset, self.horizon))
         if self.beta is not None:
-            d["alpha"] = ALPHA
             d["beta"] = self.beta
         if self.loss_alpha is not None:
             d["loss_alpha"] = self.loss_alpha
@@ -110,7 +116,7 @@ class Run:
         if self.select_on != "loss":
             name += f"_sel{self.select_on}"
         pred = "_pred" if self.need_predictions else ""
-        return f"runs/{self.dataset}/h{self.horizon}/{name}/seed{self.seed}{pred}"
+        return f"runs/{SETUP}/{self.dataset}/h{self.horizon}/{name}/seed{self.seed}{pred}"
 
 
 def assessment_runs() -> List[Run]:
@@ -183,6 +189,20 @@ def band_runs() -> List[Run]:
             for ds in DATASETS for h in HORIZONS for b in BETAS if b != DEFAULT_BETA for seed in SEEDS]
 
 
+# Selection check (scripts/selection_analysis.py): the configurations whose validation logs show the largest
+# gap between the epoch kept on the model's own loss and the best validation-MSE epoch, rerun with own-loss
+# selection (TFB's default) to measure the cost on test. ArctanLoss under the same rule is the reference.
+SELECTION_CHECK = [("Exchange", 96, "DBLoss", 0.8), ("Exchange", 96, "ArctanDBLoss", 0.8),
+                   ("Exchange", 720, "DBLoss", 0.5), ("Exchange", 720, "ArctanDBLoss", 0.5)]
+
+
+def selection_runs() -> List[Run]:
+    """SELECTION_CHECK configurations and the baseline on the same settings, selected on their own loss."""
+    configs = SELECTION_CHECK + sorted({(ds, h, BASELINE, None) for ds, h, _, _ in SELECTION_CHECK})
+    return [Run(ds, h, loss, beta, seed=seed, select_on="loss") for ds, h, loss, beta in configs for seed in SEEDS]
+
+
 def all_runs() -> List[Run]:
     """Every run the analysis needs."""
-    return assessment_runs() + prediction_runs() + window_runs() + control_runs() + band_runs()
+    return (assessment_runs() + prediction_runs() + window_runs() + control_runs() + band_runs()
+            + selection_runs())

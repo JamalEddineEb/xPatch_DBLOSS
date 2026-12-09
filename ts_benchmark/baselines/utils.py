@@ -185,8 +185,15 @@ def adjust_learning_rate(optimizer, epoch, args):
         lr_adjust = {
             epoch: args.lr if epoch < 3 else args.lr * (0.9 ** ((epoch - 3) // 1))
         }
+    elif args.lradj == "sigmoid":
+        # xPatch's schedule (stitsyuk/xPatch utils/tools.py, used by TFB's xPatch adapter): warm-up, then decay
+        k, s, w = 0.5, 10, 10  # logistic growth rate, decreasing-curve smoothing rate, warm-up coefficient
+        lr_adjust = {epoch: args.lr / (1 + np.exp(-k * (epoch - w)))
+                     - args.lr / (1 + np.exp(-k / s * (epoch - w * s)))}
     elif args.lradj == "constant":
         lr_adjust = {epoch: args.lr}
+    else:
+        raise ValueError(f"unknown lradj {args.lradj!r}")
     if epoch in lr_adjust.keys():
         lr = lr_adjust[epoch]
         for param_group in optimizer.param_groups:

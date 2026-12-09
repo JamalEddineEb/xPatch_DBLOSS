@@ -100,8 +100,13 @@ def paired_test(d) -> dict:
         return out
     m, se = d.mean(), d.std(ddof=1) / np.sqrt(n)
     q = stats.t.ppf(1 - ALPHA_TEST / 2, n - 1)
-    t = m / se if se > 0 else np.sign(m) * np.inf
-    p = 2 * stats.t.sf(abs(t), n - 1) if se > 0 else 0.0
+    if se > 0:
+        t = m / se
+        p = 2 * stats.t.sf(abs(t), n - 1)
+    elif abs(m) < 1e-9:      # identical on every seed (e.g. the chosen beta is the default on all seeds)
+        t, p = 0.0, 1.0
+    else:                    # the same nonzero difference on every seed
+        t, p = np.sign(m) * np.inf, 0.0
     out.update(mean=m, ci_lo=m - q * se, ci_hi=m + q * se, t=t, p=p)
     if n == n_all:
         out["verdict"] = ("better" if m < 0 else "worse") if p < ALPHA_TEST else "no clear difference"
