@@ -29,6 +29,10 @@ INDEX_PATH = PROJECT_ROOT / "results" / "index.csv"
 
 HEAD_BYTES = 256 * 1024
 
+# Validation quantity behind each `select_on` value; must match SELECT_KEYS in
+# ts_benchmark/baselines/deep_forecasting_model_base.py (not imported: that pulls in torch).
+SELECT_KEYS = {"loss": "val_loss", "mse": "val_global_mse", "mae": "val_global_mae"}
+
 # Former names of losses, mapped to their current name.
 LOSS_ALIASES = {"ArctanDBLossV2": "ArctanDBLoss"}
 # Hyper-parameters that some runs were submitted with but that no longer exist
@@ -66,15 +70,17 @@ def read_archive(path: Path) -> dict:
     meta_path = path.parent / "run_meta.json"
     meta = json.loads(meta_path.read_text()) if meta_path.exists() else {}
     # Per-epoch validation metrics, written next to the archive by experiments/run_one.py.
-    # The checkpoint used for testing is the (last) epoch with the lowest
-    # val_loss, the model's own loss on the validation set (EarlyStopping in
-    # deep_forecasting_model_base.py; ties count as improvements).
+    # The checkpoint used for testing is the (last) epoch with the lowest value of the
+    # quantity the run was early-stopped on (`select_on`: its own loss by default, or
+    # validation MSE / MAE; EarlyStopping in deep_forecasting_model_base.py, where ties
+    # count as improvements).
     val = {}
     diags = sorted((path.parent / "diagnostics").glob("*.json"))
     if diags:
         hist = json.loads(diags[0].read_text())
         if hist:
-            vl = [e["val_loss"] for e in hist]
+            key = SELECT_KEYS[hp.get("select_on", "loss")]
+            vl = [e[key] for e in hist]
             k = max(i for i, v in enumerate(vl) if v == min(vl))
             val = {"val_mse_ckpt": hist[k]["val_global_mse"], "val_mae_ckpt": hist[k]["val_global_mae"],
                    "val_season_mae_ckpt": hist[k].get("val_season_mae"),
