@@ -14,3 +14,9 @@ results/index.csv
 *.local.sbatch
 experiments/submit_missing.py
 report/
+# LaTeX build files
+*.aux
+*.log
+*.out
+*.toc
+*.synctex.gz

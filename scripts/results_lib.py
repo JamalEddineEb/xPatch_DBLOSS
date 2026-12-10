@@ -41,8 +41,8 @@ class Results:
         """Most recent matching run, or None. Records misses in self.missing."""
         need = run.need_predictions if need_predictions is None else need_predictions
         rows = self.rows(run)
-        if need:
-            rows = rows[rows.has_predictions]
+        if need:   # astype: in an empty index the column is of object dtype and would select columns
+            rows = rows[rows.has_predictions.astype(bool)]
         if run.need_validation:
             rows = rows[rows.val_mse_ckpt.notna()]
         if rows.empty:
@@ -73,6 +73,35 @@ class Results:
             for r in uniq.values():
                 print(f"    {r.dataset} H{r.horizon} {r.label()}{' [needs predictions]' if r.need_predictions else ''}")
         self.missing = []
+
+
+TAB_DIR = PROJECT_ROOT / "results" / "tables"
+FIG_DIR = PROJECT_ROOT / "figures"
+
+
+def plot_style():
+    """matplotlib.pyplot with the style shared by every figure (imported lazily: the runner does not need it)."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    plt.rcParams.update({
+        "font.size": 9.5, "axes.titlesize": 10.5, "axes.titleweight": "bold",
+        "axes.edgecolor": "#999999", "axes.labelcolor": "#666666", "xtick.color": "#666666",
+        "ytick.color": "#666666", "axes.spines.top": False, "axes.spines.right": False, "axes.grid": True,
+        "grid.color": "#e6e6e6", "axes.axisbelow": True, "legend.frameon": False,
+        "savefig.dpi": 300, "savefig.bbox": "tight"})
+    return plt
+
+
+def save_figure(fig, name: str, note: str = None):
+    """Save `fig` as figures/<name>.png and .pdf, with an optional footnote, and close it."""
+    import matplotlib.pyplot as plt
+    if note:
+        fig.text(0.01, -0.02, note, fontsize="small", color="#666666", ha="left", va="top")
+    FIG_DIR.mkdir(parents=True, exist_ok=True)
+    for ext in ("png", "pdf"):
+        fig.savefig(FIG_DIR / f"{name}.{ext}")
+    plt.close(fig)
 
 
 def pct(new: float, base: float) -> float:

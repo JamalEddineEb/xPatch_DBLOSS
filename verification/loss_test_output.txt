@@ -1,5 +1,0 @@
-NONFINITE identical input: DBLoss, horizon=336, alpha=0.9
-NONFINITE identical input: ArctanDBLoss, horizon=336, alpha=0.9
-NONFINITE identical input: DBLoss, horizon=720, alpha=0.9
-NONFINITE identical input: ArctanDBLoss, horizon=720, alpha=0.9
-Smoke test complete; any nonfinite cases are listed above.

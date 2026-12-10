@@ -1,11 +1,10 @@
 """Single source of truth for the loss-assessment experiment.
 
-Question (project proposal): does replacing xPatch's loss improve accuracy?
+Question: does replacing xPatch's loss with a decomposition-based loss improve accuracy?
   * baseline: ArctanLoss (xPatch's original loss, arctan horizon weighting)
   * DBLoss          (MSE on season + rescaled MAE on trend)
   * ArctanDBLoss    (DBLoss + xPatch's arctan horizon weighting)
-Datasets are a compute-limited subset of the proposal's list (ETTm2, Weather and
-Electricity take 15 min to hours per run).
+  * AbsDBLoss       (control: DBLoss with an absolute error on the season)
 
 Design
   * xPatch exactly as TFB configures it (TFB_XPATCH, arch_params): alpha 0.3, the
@@ -18,7 +17,11 @@ Design
     (SELECT_ON), the one departure from TFB, which uses each model's own loss.
 
 A run is identified by (dataset, horizon, full hyper-parameter dict, seed).
-experiments/run_experiments.py runs whatever is not in results/index.csv.
+experiments/run_experiments.py runs whatever is not in results/index.csv:
+  assessment_runs()  280  baseline and decomposed losses, every setting, beta and seed
+  control_runs()      50  AbsDBLoss control
+  selection_runs()    30  reruns early-stopped on each model's own loss (Section "Model selection")
+Every run saves its forecasts (needed by scripts/band_analysis.py).
 """
 
 from dataclasses import dataclass
@@ -38,7 +41,6 @@ SELECT_ON = "mse"
 
 BASELINE = "ArctanLoss"
 DECOMPOSED_LOSSES = ["DBLoss", "ArctanDBLoss"]
-REFERENCE_LOSSES = []
 DISPLAY = {"ArctanLoss": "ArctanLoss (xPatch)", "DBLoss": "DBLoss",
            "ArctanDBLoss": "ArctanDBLoss", "MSE": "MSE", "AbsDBLoss": "AbsDBLoss"}
 # (baseline, candidate) pairs compared in the analysis
@@ -77,7 +79,7 @@ class Run:
     beta: Optional[float] = None      # only for decomposed losses
     seed: int = 2021
     loss_alpha: Optional[float] = None  # None = same as the model's alpha (ALPHA)
-    need_predictions: bool = True     # every run saves its forecasts (window and band analyses)
+    need_predictions: bool = True     # every run saves its forecasts (scripts/band_analysis.py)
     need_validation: bool = False     # needs per-epoch validation metrics (for beta selection)
     select_on: str = SELECT_ON
 
@@ -125,46 +127,18 @@ def assessment_runs() -> List[Run]:
     for ds in DATASETS:
         for h in HORIZONS:
             for seed in SEEDS:
-                for base in [BASELINE] + REFERENCE_LOSSES:
-                    runs.append(Run(ds, h, base, seed=seed))
+                runs.append(Run(ds, h, BASELINE, seed=seed))
                 for dec in DECOMPOSED_LOSSES:
                     runs += [Run(ds, h, dec, b, seed=seed, need_validation=True) for b in BETAS]
     return runs
 
 
-# Forecasts are saved for one setting only (for the per-step error and
-# forecast-example figures); training is deterministic, so metrics match the main runs.
-# The setting is the one where the decomposed losses gain most at the default
-# beta = 0.5 (ETTm1, H = 720), the setting of the headline results.
-PRED_DATASET, PRED_HORIZON, PRED_BETA = "ETTm1", 720, DEFAULT_BETA
-PRED_SEEDS = SEEDS          # per-step errors are reported for every seed
-PRED_SEED = SEEDS[0]        # the forecast-example figure shows this seed
-
-
-def prediction_runs() -> List[Run]:
-    """Runs that also save forecasts (one setting, every seed) for the per-step and example figures."""
-    return [Run(PRED_DATASET, PRED_HORIZON, loss, None if loss == BASELINE else PRED_BETA, seed=seed,
-                need_predictions=True)
-            for seed in PRED_SEEDS for loss in [BASELINE] + DECOMPOSED_LOSSES]
-
-
-# Per-window analysis (scripts/window_analysis.py): forecasts of the baseline and DBLoss at the
-# default beta for every setting and seed. A fixed beta keeps the validation selection of beta out of
-# the comparison; ArctanDBLoss is left out because it matches DBLoss everywhere.
-WINDOW_LOSS, WINDOW_BETA = "DBLoss", DEFAULT_BETA
-
-
-def window_runs() -> List[Run]:
-    """Saved-forecast runs for the per-window analysis: every setting and seed, baseline and DBLoss."""
-    return [Run(ds, h, loss, None if loss == BASELINE else WINDOW_BETA, seed=seed, need_predictions=True)
-            for ds in DATASETS for h in HORIZONS for seed in SEEDS for loss in [BASELINE, WINDOW_LOSS]]
-
-
 # Control for DBLoss: AbsDBLoss is DBLoss with an absolute instead of a squared error on the
 # seasonal part, so DBLoss vs AbsDBLoss isolates the squared error and AbsDBLoss vs ArctanLoss
-# isolates the decomposition. Forecasts are saved at the default beta so the window analysis can
-# include it; beta = 0.8 is added (also with forecasts) where the tuned gains are.
+# assesses decomposition, trend rescaling and removal of the arctan weighting together. Run at the
+# default beta everywhere, and at beta = 0.8 on ETTh1 and ETTh2 at H = 720.
 CONTROL_DECOMP = "AbsDBLoss"
+CONTROL_REFERENCE = "DBLoss"      # the decomposed loss AbsDBLoss is compared with
 CONTROL_EXTRA_BETA = [("ETTh1", 720, 0.8), ("ETTh2", 720, 0.8)]
 
 
@@ -177,16 +151,11 @@ def control_runs() -> List[Run]:
     return runs
 
 
-# Band analysis (scripts/band_analysis.py): DBLoss forecasts at every beta, so the test error can be
-# split into the slow band (EMA of the error, what the trend term sees) and the fast band (the rest,
-# what the seasonal term sees) and compared across beta. The default beta comes from window_runs().
+# Band analysis (scripts/band_analysis.py): the saved forecasts of ArctanLoss and of DBLoss at every
+# beta, so the test error can be split into the slow band (EMA of the error, what the trend term sees)
+# and the fast band (the rest, what the seasonal term sees), and into level and shape, and compared
+# across beta. These runs are part of assessment_runs().
 BAND_LOSS = "DBLoss"
-
-
-def band_runs() -> List[Run]:
-    """Saved-forecast DBLoss runs at the non-default betas, every setting and seed."""
-    return [Run(ds, h, BAND_LOSS, b, seed=seed, need_predictions=True)
-            for ds in DATASETS for h in HORIZONS for b in BETAS if b != DEFAULT_BETA for seed in SEEDS]
 
 
 # Selection check (scripts/selection_analysis.py): the configurations whose validation logs show the largest
@@ -204,5 +173,4 @@ def selection_runs() -> List[Run]:
 
 def all_runs() -> List[Run]:
     """Every run the analysis needs."""
-    return (assessment_runs() + prediction_runs() + window_runs() + control_runs() + band_runs()
-            + selection_runs())
+    return assessment_runs() + control_runs() + selection_runs()

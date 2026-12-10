@@ -1,28 +1,30 @@
-# xPatch_DBLOSS: decomposition-based losses for xPatch
+# Does a decomposition-based loss improve xPatch?
 
-[xPatch](https://arxiv.org/abs/2412.17323) is a time-series forecasting model that
-splits its input into trend and seasonal parts and is trained with an
-arctan-weighted loss that down-weights distant forecast steps.
-[DBLoss](https://arxiv.org/abs/2510.23672) is a loss function that applies the
-same kind of trend/seasonal split to the *forecast error* and penalises the two
-parts separately.
+Code, experiment definitions and results for the report *Does a Decomposition-Based Loss Improve
+xPatch? An Assessment of DBLoss and ArctanDBLoss* (J. E. El Betioui and A. Hantoor, 2026).
 
-This repository asks whether training xPatch with a decomposition-based loss
-improves its forecasts. It compares three losses on the same model, data and
-training protocol:
+[xPatch](https://arxiv.org/abs/2412.17323) splits its input into a trend and a seasonal part with an
+exponential moving average (EMA) and is trained with an arctan-weighted absolute error.
+[DBLoss](https://arxiv.org/abs/2510.23672) applies the same kind of split to the forecast and the
+target and penalises the two parts separately. This repository trains xPatch with four losses, using the
+same model, data and protocol for each:
 
-- **ArctanLoss**: xPatch's original loss (baseline);
-- **DBLoss**: the decomposition-based loss as published;
-- **ArctanDBLoss**: DBLoss combined with xPatch's arctan horizon weighting (proposed here).
+| Loss | Definition |
+|---|---|
+| `ArctanLoss` | xPatch's own loss (the baseline): mean(r_i · \|ŷ − y\|), with r_i = −atan(i) + π/4 + 1 |
+| `DBLoss` | L_S = MSE(Ŝ, S), L_T = MAE(T̂, T), L = β·L_S + (1−β)·L_T·stopgrad(L_S / L_T) |
+| `ArctanDBLoss` | DBLoss with the weights r_i inside both terms |
+| `AbsDBLoss` | control: DBLoss with an absolute error on the seasonal part |
 
-The experiments run in the [TFB](https://github.com/decisionintelligence/TFB)
-benchmark framework. The code is based on the
-[official DBLoss implementation](https://github.com/decisionintelligence/DBLoss).
+(S, T) = (x − EMA_α(x), EMA_α(x)). The rescaled trend term equals L_S in value, so **the value of DBLoss
+is its seasonal error alone, for every β**. β changes only the gradients. Early stopping on the loss
+value therefore cannot see the level of the forecast. The report shows the consequence and selects
+every model on validation MSE instead.
 
-## Results
+## Main results
 
 <!-- RESULTS:START -->
-Test error with β = 0.5 (no tuning), mean over seeds 2021, 2022, 2023, 2024, 2025. Δ is the change relative to ArctanLoss (xPatch); negative is better. ✓ / ✗: better / worse, two-sided paired t-test on the per-seed changes, p < 0.05; unmarked: no clear difference. MSE and MAE are on standardized data.
+Test error with β = 0.5 (no tuning), mean over seeds 2021, 2022, 2023, 2024, 2025. Δ is the change relative to ArctanLoss (xPatch); negative is better. ✓ / ✗: better / worse, two-sided paired t-test on the per-seed changes, p < 0.05; unmarked: no significant difference. MSE and MAE are on standardized data.
 
 | Dataset | Horizon | ArctanLoss (xPatch) MSE / MAE | DBLoss ΔMSE | DBLoss ΔMAE | ArctanDBLoss ΔMSE | ArctanDBLoss ΔMAE |
 |---|---|---|---|---|---|---|
@@ -40,39 +42,21 @@ Test error with β = 0.5 (no tuning), mean over seeds 2021, 2022, 2023, 2024, 20
 
 ![Change in test error vs xPatch's loss](figures/result_change_vs_xpatch_loss.png)
 
-**Key findings**
+- At the default β = 0.5, DBLoss lowers test MSE by 1.6–3.2% in four of the eight settings and
+  ArctanDBLoss by 0.8–3.4% in five. Neither is significantly worse in any setting.
+- AbsDBLoss keeps most of the gain, so the squared seasonal error is not what drives it.
+- The arctan weighting changes little: ArctanDBLoss is within 0.6% of DBLoss in 22 of 24 configurations.
+- β matters mainly on Exchange, where β = 0.8 costs up to 16% through the level of the forecast.
+- Early stopping on the DBLoss value (TFB's default) keeps checkpoints whose level has not converged.
+  On Exchange this removes the gain of DBLoss at β = 0.5.
 
-- Replacing ArctanLoss with a decomposition-based loss (β = 0.5) lowers test MSE
-  on ETTh1 (both horizons, 1–1.4%) and on ETTm1 at H = 720 (3%), raises it on
-  ETTm1 at H = 96 (with MAE up by about 4%), and makes no difference beyond
-  seed-to-seed variation on ETTh2 and Exchange.
-- ArctanDBLoss and DBLoss give practically the same results: adding xPatch's
-  arctan horizon weighting to DBLoss does not change accuracy.
-- On ETTh1 at H = 96, lower MSE comes with higher MAE: the seasonal term
-  penalises squared error, while ArctanLoss penalises absolute error.
-- On ETTm1 at H = 720, where the decomposed losses gain most at β = 0.5 (3% lower
-  MSE), the gain comes from the later forecast steps and grows along the horizon:
-  the first 96 steps are about 1% worse, steps 97–480 about 2% better and steps
-  481–720 about 3.5% better (seed 2021; see `result_error_by_forecast_step`).
-- β matters: a poor choice costs up to 15% (β = 0.2 on ETTh2, H = 720) or more
-  (β = 0.8 on Exchange, H = 96). The best β differs between datasets, and β
-  chosen on the validation set beats β = 0.5 in only 9 of 16 settings.
-
-The full numbers (per dataset, horizon and loss, with seed-to-seed variation and
-validation-selected β) are in [`results/assessment_summary.md`](results/assessment_summary.md);
-the data behind every figure is in [`results/tables/`](results/tables/).
-
-| Figure | What it shows |
-|---|---|
-| [`result_change_vs_xpatch_loss`](figures/result_change_vs_xpatch_loss.png) | % change in test MSE and MAE of DBLoss and ArctanDBLoss relative to ArctanLoss, mean and range over 3 seeds |
-| [`result_error_by_forecast_step`](figures/result_error_by_forecast_step.png) | test MSE at each forecast step for the three losses |
-| [`result_forecast_example`](figures/result_forecast_example.png) | one real test window with the three forecasts |
-| [`backup_beta_sensitivity`](figures/backup_beta_sensitivity.png) | how the results depend on the loss weight β |
+Full numbers: [`results/assessment_summary.md`](results/assessment_summary.md) and
+[`results/tables/`](results/tables/).
 
 ### Baseline check against the xPatch paper
 
 <!-- REPRO:START -->
-xPatch trained with its own loss (ArctanLoss) in this repository, mean ± sd over seeds 2021, 2022, 2023, 2024, 2025, next to the results reported in the xPatch paper.
+xPatch trained with its own loss (ArctanLoss), mean ± sd over seeds 2021, 2022, 2023, 2024, 2025, next to the results the xPatch paper reports under the TFB protocol.
 
 | Dataset | Horizon | Paper MSE | Ours MSE | Δ | Paper MAE | Ours MAE | Δ |
 |---|---|---|---|---|---|---|---|
@@ -88,140 +72,158 @@ xPatch trained with its own loss (ArctanLoss) in this repository, mean ± sd ove
 *Generated by `scripts/assess_losses.py` from `results/reference/xpatch_paper_results.csv`.*
 <!-- REPRO:END -->
 
-Differences in setup that can explain the gaps: this repository uses the TFB
-pipeline, a lookback of 96 steps for H = 96 and 512 for H = 720, and reports the
-mean over three seeds.
+## Setup
 
-## The losses
-
-Notation: forecast ŷ and target y over H steps. `DECOMP(α)` splits a series into
-a trend T = EMA_α(x) (exponential moving average) and a seasonal part S = x − T.
-r_i = −atan(i) + π/4 + 1 is xPatch's weight for forecast step i: 1 at the first
-step, decreasing for later steps.
-
-| Loss | Definition |
-|---|---|
-| `ArctanLoss` | mean(r_i · \|ŷ − y\|) |
-| `DBLoss` | L_S = MSE(Ŝ, S), L_T = MAE(T̂, T), L_T ← L_T · stopgrad(L_S / L_T), L = β·L_S + (1−β)·L_T |
-| `ArctanDBLoss` | as DBLoss, with r_i on both terms: L_S = mean(r_i·(Ŝ−S)²), L_T = mean(r_i·\|T̂−T\|) |
-
-The trend term is rescaled to the size of the seasonal term (with no gradient
-through the scale factor), so β is the actual share of the loss given to the
-seasonal part. β = 0.5 weights both parts equally.
-
-### Using a loss in your own code
-
-The losses are plain PyTorch modules (`ts_benchmark/baselines/utils.py`) that take
-tensors of shape `[batch, horizon, channels]` (run from the repository root, or add
-it to `PYTHONPATH`):
-
-```python
-from ts_benchmark.baselines.utils import ArctanDBLoss, DBLoss, ArctanLoss
-
-criterion = ArctanDBLoss(alpha=0.08, beta=0.5, horizon=96)
-loss = criterion(prediction, target)   # both [batch, 96, channels]
-loss.backward()
-```
-
-## Installation
-
-Python 3.8 and PyTorch 2.4.1 (tested on NVIDIA GPUs):
+Python 3.8 and a CUDA GPU (the experiments ran on NVIDIA GPUs with PyTorch 2.4.1):
 
 ```shell
-git clone <this repository>
+git clone https://github.com/JamalEddineEb/xPatch_DBLOSS.git
 cd xPatch_DBLOSS
-pip install -r requirements-docker.txt
+pip install -r requirements.txt        # or: docker build -t xpatch-dbloss .
 ```
 
-Download the pre-processed datasets from
-[Google Drive](https://drive.google.com/file/d/1vgpOmAygokoUt235piWKUjfwao6KwLv7/view?usp=drive_link)
-(provided by the TFB/DBLoss authors) and extract them so that the CSV files are
-in `dataset/forecasting/` (for example `dataset/forecasting/ETTh1.csv`).
+### Datasets
+
+The experiments use the pre-processed ETTh1, ETTh2, ETTm1 and Exchange series of the
+[TFB benchmark](https://github.com/decisionintelligence/TFB). Download them from the
+[Google Drive link](https://drive.google.com/file/d/1vgpOmAygokoUt235piWKUjfwao6KwLv7/view?usp=drive_link)
+given by the TFB and DBLoss authors, and extract the archive so that the files are in `dataset/forecasting/`:
+
+```
+dataset/forecasting/FORECAST_META.csv
+dataset/forecasting/ETTh1.csv
+dataset/forecasting/ETTh2.csv
+dataset/forecasting/ETTm1.csv
+dataset/forecasting/Exchange.csv
+```
+
+TFB's split is fixed in [`config/rolling_forecast_config.json`](config/rolling_forecast_config.json):
+the last 20% of each series is the test period. The rest is split 75/25 (ETT) or 87.5/12.5 (Exchange)
+into training and validation. Every test window is forecast with stride 1.
+
+## Reproducing the results
+
+### 1. Without training (minutes, CPU)
+
+Every result table is in the repository, so the statistics quoted in the report, the appendix and the
+loss checks can be recomputed directly:
+
+```shell
+python scripts/report_stats.py                                    # Holm's correction, ArctanDBLoss vs DBLoss, tuned vs default β
+python experiments/alpha_sensitivity/alpha_sensitivity.py analyse # appendix: tables and figures/alpha_*
+python tests/check_losses.py                                      # losses are finite, zero at the target, value = seasonal term
+```
+
+### 2. From scratch (GPU)
+
+The main study is defined in [`experiments/specs.py`](experiments/specs.py): 4 datasets × 2 horizons ×
+5 seeds (2021–2025), with xPatch configured as in TFB's own xPatch scripts. That is 360 runs: the
+loss comparison (280), the AbsDBLoss control (50) and the reruns selected on each model's own loss (30).
+
+```shell
+python experiments/run_experiments.py                    # dry run: list the runs still to do
+python experiments/run_experiments.py --run --gpus 0 1   # 1. train them, one run per listed GPU
+python scripts/index_results.py                          # 2. collect every run into results/index.csv
+python scripts/assess_losses.py                          # 3. main comparison, β, control (needs the index only)
+python scripts/selection_analysis.py                     # 4. model selection (needs the per-epoch logs)
+python scripts/band_analysis.py                          # 5. slow/fast and level/shape split (needs the forecasts)
+python scripts/report_stats.py                           # 6. statistics quoted in the text
+```
+
+- Runs are saved in `result/runs/tfbxp/<dataset>/h<horizon>/<loss>.../seed<seed>_pred/`. Each holds the
+  test metrics, the per-epoch validation log (`diagnostics/`) and the git commit it was trained with
+  (`run_meta.json`). Logs go to `logs/`.
+- Step 1 can be interrupted and repeated: run step 2, then step 1 again, and finished runs are skipped.
+  Once some runs are indexed, the dry run prints a time estimate.
+- Every run saves its test forecasts, which `band_analysis.py` needs. For ETTm1 at H = 720 these are
+  about 1 GB per run, so plan for several tens of GB of disk space.
+- With TFB's `"deterministic": "efficient"` mode, repeating a run with the same seed on the same
+  machine gives identical metrics.
+
+The supplementary loss-smoothing study (report appendix) has its own 80 runs:
+
+```shell
+python experiments/alpha_sensitivity/alpha_sensitivity.py run --gpus 0
+python scripts/index_results.py
+python experiments/alpha_sensitivity/alpha_sensitivity.py collect   # -> experiments/alpha_sensitivity/results.csv
+python experiments/alpha_sensitivity/alpha_sensitivity.py analyse
+```
+
+### Where each part of the report comes from
+
+| Report | Script | Output |
+|---|---|---|
+| Table: xPatch configuration | `experiments/specs.py` (`TFB_XPATCH`) | – |
+| Table: baseline reproduction | `scripts/assess_losses.py` | `results/tables/reproduction_vs_xpatch_paper.csv` |
+| Figure and table: model selection | `scripts/selection_analysis.py` | `figures/result_selection_example.*`, `results/tables/selection_{gaps,test,test_summary}.csv` |
+| Table and figure: main comparison | `scripts/assess_losses.py` | `figures/result_change_vs_xpatch_loss.*`, `results/tables/assessment_{summary,per_seed}.csv` |
+| Holm's correction (main and control tables) | `scripts/report_stats.py` | `results/tables/holm_{main,control}.csv` |
+| Figure: effect of β | `scripts/assess_losses.py` | `figures/result_beta_sensitivity.*`, `results/tables/assessment_beta.csv` |
+| Tuned vs default β, validation picks | `scripts/report_stats.py` | `results/tables/selected_vs_default.csv` |
+| Figure: slow/fast bands; level/shape split | `scripts/band_analysis.py` | `figures/result_beta_bands.*`, `results/tables/band_{change,errors}.csv` |
+| Table and figure: AbsDBLoss control | `scripts/assess_losses.py` | `figures/result_control_absdbloss.*`, `results/tables/control_absdbloss.csv` |
+| Discussion: arctan weighting | `scripts/report_stats.py` | `results/tables/arctan_vs_dbloss.csv` |
+| Discussion: training length | `scripts/assess_losses.py` | `results/tables/checkpoint_epochs.csv` |
+| Appendix: loss smoothing factor | `experiments/alpha_sensitivity/alpha_sensitivity.py` | `figures/alpha_*`, `experiments/alpha_sensitivity/*.csv` |
 
 ## Training a single model
 
-All commands are run from the repository root.
-
-`scripts/run_benchmark.py` trains and evaluates xPatch on one dataset. The loss
-and its parameters are model hyper-parameters:
+`scripts/run_benchmark.py` (TFB's entry point) trains and evaluates one model. The loss and its
+parameters are model hyper-parameters. For example, DBLoss on ETTh1 at H = 96 with the study's settings:
 
 ```shell
 python scripts/run_benchmark.py \
   --config-path rolling_forecast_config.json \
   --data-name-list ETTh1.csv \
-  --strategy-args '{"horizon": 96}' \
+  --strategy-args '{"horizon": 96, "seed": 2021}' \
   --model-name xPatch.xPatch \
-  --model-hyper-params '{"loss": "ArctanDBLoss", "alpha": 0.08, "beta": 0.5, "horizon": 96, "seq_len": 96, "norm": true}' \
+  --model-hyper-params '{"loss": "DBLoss", "beta": 0.5, "alpha": 0.3, "horizon": 96, "seq_len": 512, "lradj": "type3", "lr": 0.0001, "batch_size": 64, "norm": true, "select_on": "mse"}' \
   --gpus 0 --num-workers 1 --timeout 60000 \
-  --save-path my_first_run
+  --save-path my_run
 ```
 
-The test metrics are written to `result/my_first_run/`. Use `"loss": "DBLoss"`
-or `"loss": "ArctanLoss"` to train with the other losses.
+The test metrics are written to `result/my_run/`. `loss` is one of `ArctanLoss`, `DBLoss`,
+`ArctanDBLoss` and `AbsDBLoss`. `select_on` is the validation quantity for early stopping and checkpoint
+choice: `mse` (used throughout the study) or `loss` (the model's own loss, TFB's default). `loss_alpha`
+sets the loss's EMA factor separately from the model's `alpha`.
 
-## Reproducing all results
+The losses are plain PyTorch modules in `ts_benchmark/baselines/utils.py` and take tensors of shape
+`[batch, horizon, channels]`:
 
-The full experiment is defined in [`experiments/specs.py`](experiments/specs.py).
-Three commands train every configuration and rebuild the results and figures:
+```python
+from ts_benchmark.baselines.utils import DBLoss
 
-```shell
-python experiments/run_experiments.py --run --gpus 0    # 1. train all configurations
-python scripts/index_results.py                         # 2. collect their metrics
-python scripts/assess_losses.py                         # 3. tables -> results/, figures -> figures/
+criterion = DBLoss(alpha=0.3, beta=0.5)
+loss = criterion(prediction, target)
 ```
-
-- Step 1 trains 174 models, each in 1–5 minutes: about **7 GPU-hours on one
-  A100**. List several GPUs (`--gpus 0 1 2 3`) to run in parallel. Without
-  `--run`, it only lists the configurations. If it is interrupted, run step 2
-  and then step 1 again: finished runs are skipped.
-- Each run is saved in `result/runs/<dataset>/h<horizon>/<loss>.../seed<seed>/`,
-  with its configuration and the git commit it was produced with (`run_meta.json`)
-  and its per-epoch validation metrics.
-- To run a different experiment (other datasets, horizons, seeds or β values),
-  edit `experiments/specs.py` and repeat the three commands.
-
-### Experimental protocol
-
-- **Datasets:** ETTh1, ETTh2, ETTm1 and Exchange. **Horizons:** 96 and 720 steps.
-- **Seeds:** 2021, 2022 and 2023 for every configuration; comparisons between
-  losses are paired by seed.
-- **Model settings:** lookback of 96 steps for H = 96 and 512 for H = 720; other
-  architecture settings per dataset in `experiments/specs.py`.
-- **Loss parameters:** α = 0.08 (xPatch's default). β ∈ {0.2, 0.5, 0.8} is chosen
-  for each seed on the validation set; results with the default β = 0.5 are also
-  reported. The test set is never used to choose anything.
-- **Training:** early stopping and checkpoint selection on each model's own
-  loss, measured on the validation set.
-- **Reading the results:** a loss is reported as better or worse than ArctanLoss
-  only if all three seeds agree and the average change is more than twice the
-  baseline's own seed-to-seed variation.
-
-### Limitations
-
-- Four datasets and two horizons. ETTm2, Weather and Electricity, and horizons
-  192 and 336, were not run because of compute.
-- Three seeds per configuration; α was not tuned.
 
 ## Repository structure
 
 | Path | Content |
 |---|---|
-| `ts_benchmark/baselines/utils.py` | trend/seasonal decomposition and the loss functions |
-| `ts_benchmark/baselines/deep_forecasting_model_base.py` | training loop: loss selection, validation metrics, early stopping |
-| `ts_benchmark/baselines/xPatch/` | the xPatch model |
-| `scripts/run_benchmark.py` | train and evaluate one model (TFB entry point) |
-| `experiments/specs.py` | the experiment: datasets, horizons, seeds, β values, model settings |
-| `experiments/run_experiments.py` | train every configuration of the experiment |
-| `experiments/run_one.py` | train one configuration and record its metadata |
+| `ts_benchmark/baselines/utils.py` | EMA decomposition and the four losses |
+| `ts_benchmark/baselines/deep_forecasting_model_base.py` | training loop: loss choice, per-epoch validation log, early stopping |
+| `ts_benchmark/baselines/xPatch/` | the xPatch model (official code) |
+| `ts_benchmark/` (rest) | the TFB benchmark framework: data loading, rolling evaluation, metrics |
+| `config/rolling_forecast_config.json` | TFB's evaluation protocol (split, stride, metrics) |
+| `experiments/specs.py` | the study: datasets, horizons, seeds, β values, model settings, every run |
+| `experiments/run_experiments.py`, `run_one.py` | train every run that is not done yet, or one run |
+| `experiments/alpha_sensitivity/` | the supplementary loss-smoothing study: tasks, results, analysis |
 | `scripts/index_results.py` | collect the metrics of all runs into `results/index.csv` |
-| `scripts/assess_losses.py` | build the result tables and figures |
-| `verification/check_losses.py` | quick numerical check of the losses |
+| `scripts/assess_losses.py`, `selection_analysis.py`, `band_analysis.py`, `report_stats.py` | the analyses (see the table above) |
+| `results/tables/`, `figures/` | every table and figure of the report |
+| `results/reference/xpatch_paper_results.csv` | the xPatch paper's published results |
+| `tests/check_losses.py` | numerical checks of the losses |
 
 ## References
 
 - S. Stitsyuk and J. Choi. *xPatch: Dual-Stream Time Series Forecasting with Exponential Seasonal-Trend Decomposition.* AAAI 2025.
 - X. Qiu et al. *DBLoss: Decomposition-based Loss Function for Time Series Forecasting.* NeurIPS 2025.
 - X. Qiu et al. *TFB: Towards Comprehensive and Fair Benchmarking of Time Series Forecasting Methods.* PVLDB 2024.
+
+The code builds on the [official DBLoss implementation](https://github.com/decisionintelligence/DBLoss),
+which is based on [TFB](https://github.com/decisionintelligence/TFB), and on the
+[official xPatch code](https://github.com/stitsyuk/xPatch).
 
 ## License
 

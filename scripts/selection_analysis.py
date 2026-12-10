@@ -13,12 +13,15 @@ logged epochs (its best epoch followed by `patience` epochs without improvement)
      change vs ArctanLoss selected by the same rule. The reruns also check the reconstruction: their kept
      epoch must equal the one read off the validation-MSE run's log.
 
-Outputs:
-  results/tables/selection_gaps.csv        per configuration: determinable seeds, gap per seed, mean, max
-  results/tables/selection_test.csv        per SELECTION_CHECK configuration and seed: both rules
-  figures/result_selection_example.{png,pdf}  validation loss and MSE per epoch, largest-gap configuration
+Needs the per-epoch validation logs of the runs (result/runs/.../diagnostics/*.json), not the forecasts.
 
-    python scripts/selection_analysis.py
+Outputs (labels of report/report.tex in brackets)
+  results/tables/selection_gaps.csv           per configuration: determinable seeds, gap per seed, mean, max
+  results/tables/selection_test.csv           per SELECTION_CHECK configuration and seed: both rules  [tab:selection]
+  results/tables/selection_test_summary.csv   mean change and paired t-test per configuration          [tab:selection]
+  figures/result_selection_example.{png,pdf}  validation loss and MSE per epoch, largest-gap configuration  [fig:selection]
+
+    python scripts/index_results.py && python scripts/selection_analysis.py
 """
 
 import json
@@ -29,12 +32,10 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from results_lib import PROJECT_ROOT, Results, paired_test, pct  # noqa: E402
+from results_lib import PROJECT_ROOT, TAB_DIR, Results, paired_test, pct, plot_style, save_figure  # noqa: E402
 from experiments import specs  # noqa: E402
 from experiments.specs import Run  # noqa: E402
-from window_analysis import _style, _save  # noqa: E402
 
-TAB_DIR = PROJECT_ROOT / "results" / "tables"
 C_LOSS, C_MSE = "#f47230", "#257de0"   # checked for CVD separation
 
 
@@ -133,7 +134,7 @@ def summarize_test(t: pd.DataFrame) -> pd.DataFrame:
 
 
 def figure(R: Results, ds, h, loss, beta):
-    plt = _style()
+    plt = plot_style()
     from matplotlib.ticker import MaxNLocator
     seeds = specs.SEEDS
     # both rows as % change from epoch 1; top row on a +-1% scale (shared across seeds), bottom on +10..-20%,
@@ -171,10 +172,9 @@ def figure(R: Results, ds, h, loss, beta):
     axes[1, 0].legend(fontsize="small", loc="lower left")
     fig.suptitle(f"{ds} H = {h}, {loss} β = {beta:g}, early-stopped on its own loss", y=1.0)
     fig.tight_layout()
-    _save(fig, "result_selection_example",
+    save_figure(fig, "result_selection_example",
           f"Both rows: % change from epoch 1. Circle and dashed line: epoch kept by early stopping on {loss} "
           f"(patience {PATIENCE}); square: epoch with the lowest validation MSE in the same run.")
-    plt.close(fig)
 
 
 PATIENCE = 10   # TFB's xPatch default, used by every run of the design

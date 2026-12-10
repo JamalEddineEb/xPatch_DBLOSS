@@ -8,7 +8,7 @@ import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
 
-from ts_benchmark.baselines.time_series_library.utils.timefeatures import (
+from ts_benchmark.baselines.timefeatures import (
     time_features,
 )
 from ts_benchmark.utils.data_processing import split_time

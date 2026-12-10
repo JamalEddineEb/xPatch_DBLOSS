@@ -281,10 +281,7 @@ if __name__ == "__main__":
         "--report-method",
         type=str,
         default="csv",
-        choices=[
-            "dash",
-            "csv",
-        ],
+        choices=["csv"],
         help="Presentation form of algorithm performance comparison results",
     )
 
